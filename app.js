@@ -670,7 +670,11 @@
   const inner = $('storyInner');
   const body = story.querySelector('.story-body');
   let queue = [], wi = 0, si = 0;
+  let slides = [];     // this word's slides for this visit: the word, its sentences, then the quiz
   let token = 0, playIndex = 0, playing = false, playStart = 0, playEst = 0, raf = 0, timer = 0;
+  let phaseStart = 0, phaseLen = 0, phaseFrom = 0; // timed part of a quiz slide (drives its bar)
+  const QUIZ_QUESTION_MS = 5000; // English only, no audio
+  const QUIZ_AFTER_ANSWER_MS = 4000; // after the Dutch answer is read, then on to the next word
   let baseEst = 0;     // measured/estimated duration of the sentence at rate 1
   let paused = false;
   let muted = store.get(MUTE_KEY, false);
@@ -706,7 +710,7 @@
     if (paused) return;
     paused = true;
     stopPlayback();
-    setBars(Math.min(playIndex / PLAYS_PER_SENTENCE, 1));
+    if (slides[si]?.quiz) setBars(0); else setBars(Math.min(playIndex / PLAYS_PER_SENTENCE, 1));
     story.classList.add('paused');
   }
   function resumePlayback() {
@@ -714,6 +718,7 @@
     paused = false;
     story.classList.remove('paused');
     const tok = token;
+    if (slides[si]?.quiz) return runQuiz(tok); // quiz slides restart from their beginning
     tick(tok);
     playNext(tok);
   }
@@ -740,9 +745,62 @@
     $('storyWord').textContent = w.word;
     updateExpiry();
     $('storyAvatar').style.backgroundImage = `url("${w.cover}")`;
-    $('storyBars').innerHTML = w.slides.map(() => '<div class="bar"><i></i></div>').join('');
-    startSentence(sentence === 'last' ? w.slides.length - 1 : sentence);
+    slides = buildSlides(w);
+    $('storyBars').innerHTML = slides.map(() => '<div class="bar"><i></i></div>').join('');
+    startSentence(sentence === 'last' ? slides.length - 1 : sentence);
   }
+
+  // Quiz at the end of every story: one of the sentences, picked at random each visit.
+  // Slide "q" shows its English for a few seconds; slide "a" shows and reads the Dutch, with +1 / −1.
+  function buildSlides(w) {
+    const withEn = w.examples.filter(ex => ex.en);
+    if (!withEn.length) return w.slides;
+    const pick = withEn[Math.floor(Math.random() * withEn.length)];
+    return [...w.slides, { ...pick, quiz: 'q' }, { ...pick, quiz: 'a' }];
+  }
+
+  function runQuiz(tok) {
+    if (tok !== token) return;
+    const ex = slides[si];
+    phaseLen = 0;
+    const timed = (ms, from) => {
+      phaseStart = performance.now(); phaseLen = ms; phaseFrom = from;
+      timer = setTimeout(() => { if (tok === token) nextSentence(); }, ms);
+    };
+    quizTick(tok);
+    if (ex.quiz === 'q') return timed(QUIZ_QUESTION_MS, 0);
+    playing = true;
+    playStart = performance.now();
+    playEst = baseEst;
+    speak(ex.nl, 1, () => {
+      if (tok !== token) return;
+      playing = false;
+      timed(QUIZ_AFTER_ANSWER_MS, 0.5);
+    });
+  }
+  function quizTick(tok) {
+    if (tok !== token) return;
+    let f = 0;
+    if (phaseLen) f = phaseFrom + (1 - phaseFrom) * Math.min(1, (performance.now() - phaseStart) / phaseLen);
+    else if (playing) f = 0.5 * Math.min(0.97, (performance.now() - playStart) / playEst);
+    setBars(f);
+    raf = requestAnimationFrame(() => quizTick(tok));
+  }
+
+  function renderQuizRate(ex) {
+    const box = $('quizRate');
+    box.hidden = ex.quiz !== 'a';
+    box.innerHTML = ex.quiz !== 'a' ? '' : `
+      <button class="quiz-btn minus" data-delta="-1" aria-label="Rating −1">−1</button>
+      <button class="quiz-btn plus" data-delta="1" aria-label="Rating +1">+1</button>`;
+  }
+  $('quizRate').addEventListener('click', e => {
+    const b = e.target.closest('button[data-delta]');
+    if (!b) return;
+    // One rating per quiz: the buttons fold into the new score; the slide keeps its own timing.
+    const n = changeRating(queue[wi].word, Number(b.dataset.delta));
+    $('quizRate').innerHTML = `<span class="quiz-done${n > 0 ? ' pos' : n < 0 ? ' neg' : ''}">Score ${fmtScore(n)}</span>`;
+  });
 
   // "Disappears in 71h 58m" under the title, counting down to the end of the word's 72 hours.
   function updateExpiry() {
@@ -765,22 +823,27 @@
     stopPlayback();
     clearPause();
     si = index;
-    const ex = queue[wi].slides[si];
-    $('storyNl').innerHTML = ex.html;
-    $('storyEn').textContent = ex.en;
+    const ex = slides[si];
+    if (ex.quiz === 'q') { $('storyNl').textContent = ex.en; $('storyEn').textContent = ''; }
+    else { $('storyNl').innerHTML = ex.html; $('storyEn').textContent = ex.en; }
     body.classList.toggle('word-slide', !!ex.isWord);
+    body.classList.toggle('quiz-q', ex.quiz === 'q');
+    body.classList.toggle('quiz-a', ex.quiz === 'a');
+    renderQuizRate(ex);
     body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');
     playIndex = 0;
     baseEst = estimateMs(ex.nl);
     updatePlays();
     setBars(0);
     const tok = token;
+    if (ex.quiz) return runQuiz(tok);
     tick(tok);
     playNext(tok);
   }
 
   function updatePlays() {
-    $('storyPlays').textContent = `${Math.min(playIndex + 1, PLAYS_PER_SENTENCE)}/${PLAYS_PER_SENTENCE}`;
+    $('storyPlays').textContent = slides[si]?.quiz ? ''
+      : `${Math.min(playIndex + 1, PLAYS_PER_SENTENCE)}/${PLAYS_PER_SENTENCE}`;
   }
 
   function playNext(tok) {
@@ -794,7 +857,7 @@
     playStart = performance.now();
     playEst = baseEst / rate;
     updatePlays();
-    speak(queue[wi].slides[si].nl, rate, () => {
+    speak(slides[si].nl, rate, () => {
       if (tok !== token) return;
       // Use the real duration of this play to make the bar accurate for the next ones.
       baseEst = Math.max(700, (performance.now() - playStart) * rate);
@@ -812,7 +875,7 @@
   }
 
   function nextSentence() {
-    if (si < queue[wi].slides.length - 1) startSentence(si + 1);
+    if (si < slides.length - 1) startSentence(si + 1);
     else nextWord();
   }
   function prevSentence() {

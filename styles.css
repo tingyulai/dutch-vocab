@@ -287,6 +287,31 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .story-nl { font-size: 26px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 14px; text-wrap: balance; }
 .story-en { font-size: 15px; line-height: 1.5; color: var(--story-sub); margin: 0; text-wrap: balance; }
 .story-body.swap { animation: swap .25s ease; }
+
+/* Quiz slides: question (English only) and answer (Dutch + self-rating) */
+.story-body.quiz-q::before, .story-body.quiz-a::before {
+  content: "Say it in Dutch"; display: block; margin-bottom: 14px;
+  font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--story-sub);
+}
+.story-body.quiz-a::before { content: "Answer"; }
+.story-body.quiz-q .story-nl { font-weight: 500; }
+.quiz-rate { display: flex; justify-content: center; gap: 14px; margin-top: 28px; min-height: 48px; }
+.quiz-rate[hidden] { display: none; }
+.quiz-btn {
+  min-width: 84px; height: 48px; padding: 0 20px; border-radius: 24px;
+  font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.quiz-btn.plus { background: var(--accent); color: var(--accent-ink); }
+.quiz-btn.minus { background: var(--neg-bg); color: var(--neg-ink); }
+.quiz-done {
+  align-self: center; padding: 8px 16px; border-radius: 18px;
+  font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--bar-track); color: var(--story-text);
+  animation: pop .35s ease;
+}
+.quiz-done.pos { background: var(--accent); color: var(--accent-ink); }
+.quiz-done.neg { background: var(--neg-bg); color: var(--neg-ink); }
 @keyframes swap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .story-hint { text-align: center; font-size: 12px; color: var(--story-sub); opacity: .8; }
