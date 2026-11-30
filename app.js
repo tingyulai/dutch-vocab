@@ -206,8 +206,26 @@
     store.set(REVIEWS_KEY, reviews);
   }
 
+  // Self-rating set by swiping a word in the Word list (+1 / −1), no limits; starts at 0.
+  const RATING_KEY = 'dv.ratings';
+  const getRatings = () => store.get(RATING_KEY, {});
+  function changeRating(word, delta) {
+    const ratings = getRatings();
+    ratings[word] = (ratings[word] || 0) + delta;
+    store.set(RATING_KEY, ratings);
+    return ratings[word];
+  }
+
   // Words used to be listed as "De xxx"; the article was dropped. Move saved progress to the new names.
   function migrateDeNames() {
+    const ratings = getRatings();
+    if (Object.keys(ratings).some(w => dropDe(w) !== w)) {
+      for (const w of Object.keys(ratings)) {
+        const n = dropDe(w);
+        if (n !== w) { ratings[n] = (ratings[n] || 0) + ratings[w]; delete ratings[w]; }
+      }
+      store.set(RATING_KEY, ratings);
+    }
     const readAt = getReadAt(), reviews = getReviews(), log = getLog();
     const deck = store.get(DECK_KEY, null);
     let changed = false;
@@ -378,8 +396,12 @@
   let wordSort = store.get(SORT_KEY, 'az');
   if (!['az', 'newest', 'oldest'].includes(wordSort)) wordSort = 'az';
 
+  const fmtScore = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+  const scorePill = n =>
+    `<span class="wl-score${n > 0 ? ' pos' : n < 0 ? ' neg' : ''}" aria-label="Self-rating ${n}">${fmtScore(n)}</span>`;
+
   function renderWordList() {
-    const reviews = getReviews();
+    const ratings = getRatings();
     const sorted = wordSort === 'az'
       ? [...WORDS].sort((a, b) => a.word.localeCompare(b.word, 'nl', { sensitivity: 'base' }))
       : wordSort === 'newest' ? [...WORDS].reverse() : [...WORDS];
@@ -394,15 +416,18 @@
         html += `<div class="wl-anchor" id="wl-letter-${letters.length - 1}"></div><h3 class="wl-letter">${esc(letter)}</h3>`;
       }
       const open = openWords.has(w.word);
-      const count = reviews[w.word] || 0;
       html += `
         <div class="wl-item${open ? ' open' : ''}" data-word="${esc(w.word)}">
-          <button class="wl-row" aria-expanded="${open}">
-            <img class="wl-cover" src="${w.cover}" alt="" decoding="async">
-            <span class="wl-word">${esc(w.word)}</span>
-            <span class="wl-count" aria-label="Reviewed ${count} time${count === 1 ? '' : 's'}">${count}×</span>
-            <svg class="wl-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
+          <div class="wl-swipe">
+            <button class="wl-act plus" data-delta="1" tabindex="-1" aria-label="Rating +1">+1</button>
+            <button class="wl-act minus" data-delta="-1" tabindex="-1" aria-label="Rating −1">−1</button>
+            <button class="wl-row" aria-expanded="${open}">
+              <img class="wl-cover" src="${w.cover}" alt="" decoding="async" draggable="false">
+              <span class="wl-word">${esc(w.word)}</span>
+              ${scorePill(ratings[w.word] || 0)}
+              <svg class="wl-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
           <div class="wl-panel"><div class="wl-panel-inner">
             ${w.examples.map((ex, i) => `
               <button class="wl-sentence" data-ex="${i}" aria-label="Play: ${esc(ex.nl)}">
@@ -547,10 +572,72 @@
     if (synth) synth.cancel();
   }
 
+  // ---------- Swipe a word: right reveals +1, left reveals −1 ----------
+  const ACT_W = 76, OPEN_AT = 52;
+  let swipe = null, openSwipe = null, suppressClickUntil = 0, suppressRow = null;
+  function setOffset(row, x, animate) {
+    row.style.transition = animate ? '' : 'none';
+    row.style.transform = x ? `translateX(${x}px)` : '';
+  }
+  function closeOpenSwipe() {
+    if (!openSwipe) return;
+    setOffset(openSwipe.row, 0, true);
+    openSwipe = null;
+  }
+  $('wordList').addEventListener('pointerdown', e => {
+    const row = e.target.closest('.wl-row');
+    if (!row || e.button > 0) return;
+    if (openSwipe && openSwipe.row !== row) closeOpenSwipe();
+    swipe = { row, id: e.pointerId, x0: e.clientX, y0: e.clientY, axis: null, x: 0,
+      base: openSwipe && openSwipe.row === row ? openSwipe.offset : 0 };
+  });
+  $('wordList').addEventListener('pointermove', e => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dx = e.clientX - swipe.x0, dy = e.clientY - swipe.y0;
+    if (!swipe.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (swipe.axis === 'y') { swipe = null; closeOpenSwipe(); return; }
+      try { swipe.row.setPointerCapture(e.pointerId); } catch { /* fine without */ }
+    }
+    let x = swipe.base + dx;
+    if (Math.abs(x) > ACT_W) x = Math.sign(x) * (ACT_W + (Math.abs(x) - ACT_W) * 0.3); // rubber band
+    swipe.x = x;
+    setOffset(swipe.row, x, false);
+    e.preventDefault();
+  });
+  function endSwipe(e) {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const s = swipe;
+    swipe = null;
+    if (s.axis !== 'x') return;
+    suppressClickUntil = Date.now() + 400; // releasing a swipe isn't a tap on that row
+    suppressRow = s.row;
+    const target = Math.abs(s.x) >= OPEN_AT ? Math.sign(s.x) * ACT_W : 0;
+    setOffset(s.row, target, true);
+    openSwipe = target ? { row: s.row, offset: target } : null;
+  }
+  $('wordList').addEventListener('pointerup', endSwipe);
+  $('wordList').addEventListener('pointercancel', endSwipe);
+  document.addEventListener('pointerdown', e => { if (openSwipe && !e.target.closest('.wl-swipe')) closeOpenSwipe(); });
+  window.addEventListener('scroll', () => { if (openSwipe && !swipe) closeOpenSwipe(); }, { passive: true });
+
   $('wordList').addEventListener('click', e => {
     const item = e.target.closest('.wl-item');
     if (!item) return;
     const word = item.dataset.word;
+    if (Date.now() < suppressClickUntil && e.target.closest('.wl-row') === suppressRow) return;
+    const act = e.target.closest('.wl-act');
+    if (act) {
+      // Change the rating, update the pill in place, then slide the row shut so it can't be tapped twice.
+      const n = changeRating(word, Number(act.dataset.delta));
+      const pill = item.querySelector('.wl-score');
+      pill.outerHTML = scorePill(n);
+      item.querySelector('.wl-score').classList.add('pop');
+      closeOpenSwipe();
+      return;
+    }
+    if (openSwipe && e.target.closest('.wl-row') === openSwipe.row) { closeOpenSwipe(); return; }
     const sentence = e.target.closest('.wl-sentence');
     if (sentence) {
       // Tap = read once at normal speed; tap the playing sentence again to stop.
