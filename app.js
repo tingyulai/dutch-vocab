@@ -391,10 +391,11 @@
   const openWords = new Set();   // expanded rows survive re-renders
   let listToken = 0;
 
-  // Sort: A–Z with letter headers, or the order words were added to the list (row order), either way round.
+  // Sort: A–Z with letter headers, newest added first, or lowest self-rating first (grouped by score, A–Z within).
   const SORT_KEY = 'dv.wordSort';
   let wordSort = store.get(SORT_KEY, 'az');
-  if (!['az', 'newest', 'oldest'].includes(wordSort)) wordSort = 'az';
+  if (wordSort === 'oldest') { wordSort = 'score'; store.set(SORT_KEY, wordSort); } // that option was replaced
+  if (!['az', 'newest', 'score'].includes(wordSort)) wordSort = 'az';
 
   const fmtScore = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const scorePill = n =>
@@ -402,18 +403,24 @@
 
   function renderWordList() {
     const ratings = getRatings();
-    const sorted = wordSort === 'az'
-      ? [...WORDS].sort((a, b) => a.word.localeCompare(b.word, 'nl', { sensitivity: 'base' }))
-      : wordSort === 'newest' ? [...WORDS].reverse() : [...WORDS];
+    const byName = (a, b) => a.word.localeCompare(b.word, 'nl', { sensitivity: 'base' });
+    const score = w => ratings[w.word] || 0;
+    const sorted = wordSort === 'az' ? [...WORDS].sort(byName)
+      : wordSort === 'newest' ? [...WORDS].reverse()
+      : [...WORDS].sort((a, b) => score(a) - score(b) || byName(a, b));
     $('wordTotal').textContent = sorted.length;
     document.querySelectorAll('.wl-sort button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.sort === wordSort)));
-    let html = wordSort === 'az' ? '' : '<div class="wl-list-gap"></div>', letter = '';
+    let html = wordSort === 'newest' ? '<div class="wl-list-gap"></div>' : '', letter = '', group = null;
     const letters = [];
     sorted.forEach(w => {
       const first = w.word[0].toUpperCase();
       if (wordSort === 'az' && first !== letter) {
         letter = first; letters.push(letter);
         html += `<div class="wl-anchor" id="wl-letter-${letters.length - 1}"></div><h3 class="wl-letter">${esc(letter)}</h3>`;
+      }
+      if (wordSort === 'score' && score(w) !== group) {
+        group = score(w);
+        html += `<h3 class="wl-letter">Score ${fmtScore(group)}</h3>`;
       }
       const open = openWords.has(w.word);
       html += `
