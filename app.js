@@ -258,7 +258,7 @@
     const readAt = getReadAt();
     const inList = new Set(WORDS.map(w => w.word));
     const words = (deck ? deck.words : []).filter(w => inList.has(w) && !readAt[w]);
-    for (const w of WORDS) {
+    for (const w of [...WORDS].reverse()) { // newest rows (bottom of the sheet) first
       if (words.length >= DECK_SIZE) break;
       if (!readAt[w.word] && !words.includes(w.word)) words.push(w.word);
     }
