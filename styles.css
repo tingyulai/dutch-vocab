@@ -463,6 +463,13 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 .wl-act.plus { left: 0; background: var(--accent); color: var(--accent-ink); }
 .wl-act.minus { right: 0; background: var(--neg-bg); color: var(--neg-ink); }
+.wl-act.add {
+  right: 76px; background: var(--surface-2); color: var(--accent);
+  font-size: 12px; font-weight: 600; gap: 2px; align-content: center;
+  border-right: 1px solid var(--line);
+}
+.wl-act.add svg { width: 20px; height: 20px; stroke-width: 1.9; }
+.wl-act.add[disabled] { color: var(--muted); cursor: default; }
 .wl-row {
   position: relative; z-index: 1;
   width: 100%; display: flex; align-items: center; gap: 12px;

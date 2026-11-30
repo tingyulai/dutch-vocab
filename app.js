@@ -5,11 +5,11 @@
   const PLAYS_PER_SENTENCE = PLAY_RATES.length;
   const GAP_BETWEEN_PLAYS_MS = 1000;
   const HOLD_TO_PAUSE_MS = 250;
-  const DECK_SIZE = 9;                         // unread words offered each day
   const READ_VISIBLE_MS = 72 * 60 * 60 * 1000; // read words stay in the row for 72 hours
   const LOG_KEY = 'dv.studyLog';     // { "YYYY-MM-DD": ["word", ...] }
   const READ_KEY = 'dv.readAt';      // { "word": first-read timestamp (ms) }
-  const DECK_KEY = 'dv.deck';        // { date: "YYYY-MM-DD", words: [unread words picked that day] }
+  const DECK_KEY = 'dv.deck';        // old daily auto-pick (only read once, to migrate into dv.row)
+  const ROW_KEY = 'dv.row';          // the Study row: [{ word, addedAt, readAt|null }], added by hand from the Word list
   const REVIEWS_KEY = 'dv.reviews';  // { "word": number of times its story was opened }
   const WORDS_CSV_KEY = 'dv.wordsCsv'; // last words.csv that loaded, for offline use
   const THEME_KEY = 'dv.theme';
@@ -177,6 +177,9 @@
     if (!list.includes(word)) { list.push(word); log[key] = list; store.set(LOG_KEY, log); }
     const readAt = getReadAt();
     if (!readAt[word]) { readAt[word] = Date.now(); store.set(READ_KEY, readAt); }
+    // In the Study row, the first read after it was added starts its 72 hours.
+    const row = getRow(), entry = row.find(e => e.word === word);
+    if (entry && !entry.readAt) { entry.readAt = Date.now(); saveRow(row); }
   }
   const studiedToday = () => getLog()[todayKey()] || [];
 
@@ -245,33 +248,37 @@
     if (changed) { store.set(READ_KEY, readAt); store.set(REVIEWS_KEY, reviews); store.set(LOG_KEY, log); }
   }
 
-  // Once a day: keep yesterday's still-unread picks, then top up to DECK_SIZE unread words in file order.
-  function refreshDeck() {
-    const deck = store.get(DECK_KEY, null);
-    if (deck && deck.date === todayKey()) return;
-    topUpDeck();
+  // ---------- Study row: words are added by hand (Word list → swipe left → Study) ----------
+  // A word stays until 72 hours after it is first read; after that it can be added again.
+  function getRow() { return store.get(ROW_KEY, null) || []; }
+  function saveRow(row) { store.set(ROW_KEY, row); }
+  const isLive = e => !e.readAt || Date.now() - e.readAt < READ_VISIBLE_MS;
+  const inRow = word => getRow().some(e => e.word === word && isLive(e));
+  function addToRow(word) {
+    if (inRow(word)) return false;
+    const row = getRow().filter(e => e.word !== word);
+    row.push({ word, addedAt: Date.now(), readAt: null });
+    saveRow(row);
+    return true;
   }
-
-  // Also used by the "Add words" button to fill today's circles without waiting for 00:00.
-  function topUpDeck() {
-    const deck = store.get(DECK_KEY, null);
-    const readAt = getReadAt();
+  // Drop words whose 72 hours are over, and words no longer in the sheet.
+  function pruneRow() {
+    if (!WORDS.length) return;
     const inList = new Set(WORDS.map(w => w.word));
-    const words = (deck ? deck.words : []).filter(w => inList.has(w) && !readAt[w]);
-    for (const w of [...WORDS].reverse()) { // newest rows (bottom of the sheet) first
-      if (words.length >= DECK_SIZE) break;
-      if (!readAt[w.word] && !words.includes(w.word)) words.push(w.word);
+    const row = getRow();
+    const kept = row.filter(e => inList.has(e.word) && isLive(e));
+    if (kept.length !== row.length) saveRow(kept);
+  }
+  // One time: today's unread auto-picks and the words read in the last 72 hours move into the row.
+  function migrateRow() {
+    if (store.get(ROW_KEY, null)) return;
+    const now = Date.now(), readAt = getReadAt(), row = [];
+    const deck = store.get(DECK_KEY, null);
+    (deck ? deck.words : []).forEach((w, i) => { if (!readAt[w]) row.push({ word: dropDe(w), addedAt: now - i, readAt: null }); });
+    for (const [w, t] of Object.entries(readAt)) {
+      if (now - t < READ_VISIBLE_MS && !row.some(e => e.word === w)) row.push({ word: w, addedAt: t, readAt: t });
     }
-    store.set(DECK_KEY, { date: todayKey(), words });
-  }
-
-  // True when today has fewer than DECK_SIZE unread words and the list still has unread ones to add.
-  function canAddWords() {
-    const deck = store.get(DECK_KEY, { words: [] });
-    const readAt = getReadAt();
-    const inList = new Set(WORDS.map(w => w.word));
-    const unreadInDeck = deck.words.filter(w => inList.has(w) && !readAt[w]);
-    return unreadInDeck.length < DECK_SIZE && WORDS.some(w => !readAt[w.word] && !unreadInDeck.includes(w.word));
+    saveRow(row);
   }
 
   // One-time sample history so the month list isn't empty on first launch.
@@ -292,20 +299,16 @@
 
   // Today's unread picks first, then words read in the last 72 hours (oldest read first).
   function storyOrder() {
-    const deck = store.get(DECK_KEY, { words: [] });
-    const readAt = getReadAt();
-    const now = Date.now();
     const byWord = new Map(WORDS.map(w => [w.word, w]));
-    const unread = deck.words.filter(w => !readAt[w] && byWord.has(w));
-    const recent = Object.keys(readAt)
-      .filter(w => byWord.has(w) && now - readAt[w] < READ_VISIBLE_MS)
-      .sort((a, b) => readAt[a] - readAt[b]);
-    return [...unread, ...recent].map(w => byWord.get(w));
+    const live = getRow().filter(e => byWord.has(e.word) && isLive(e));
+    const unread = live.filter(e => !e.readAt).sort((a, b) => b.addedAt - a.addedAt); // newest added first
+    const recent = live.filter(e => e.readAt).sort((a, b) => a.readAt - b.readAt);   // oldest read first
+    return [...unread, ...recent].map(e => byWord.get(e.word));
   }
 
   let renderedOrder = '';
   function renderStories() {
-    const readAt = getReadAt();
+    const readIn = new Set(getRow().filter(e => e.readAt).map(e => e.word));
     const order = storyOrder();
     renderedOrder = order.map(w => w.word).join('|');
     const todayCount = studiedToday().length;
@@ -317,22 +320,18 @@
         <div class="story-label">Studied today</div>
       </div>`;
     order.forEach((w, i) => {
-      const isSeen = !!readAt[w.word];
+      const isSeen = readIn.has(w.word);
       html += `
         <button class="story-item${isSeen ? ' seen' : ''}" role="listitem" data-index="${i}" aria-label="Study ${esc(w.word)}${isSeen ? ' (read)' : ''}">
           <div class="ring"><div class="ring-inner"><img src="${w.cover}" alt="" decoding="async"></div></div>
           <div class="story-label">${esc(w.word)}</div>
         </button>`;
     });
-    if (canAddWords()) {
-      html += `
-        <button class="story-item add" role="listitem" aria-label="Add today's words now">
-          <div class="ring"><div class="ring-inner">+</div></div>
-          <div class="story-label">Add words</div>
-        </button>`;
-    } else if (!order.length) {
-      html += `<p class="stories-empty">No new words — add more to words.csv</p>`;
-    }
+    html += `
+      <button class="story-item add" role="listitem" aria-label="Add words from the Word list">
+        <div class="ring"><div class="ring-inner">+</div></div>
+        <div class="story-label">Add words</div>
+      </button>`;
     $('stories').innerHTML = html;
   }
 
@@ -397,6 +396,18 @@
   if (wordSort === 'oldest') { wordSort = 'score'; store.set(SORT_KEY, wordSort); } // that option was replaced
   if (!['az', 'newest', 'score'].includes(wordSort)) wordSort = 'az';
 
+  // "Study" button (left swipe): adds the word to the Study row; shows "In Study" while it's still there.
+  const addBtnInner = added => added
+    ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>In Study</span>`
+    : `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Study</span>`;
+  function syncAddBtn(item) {
+    const btn = item.querySelector('.wl-act.add');
+    const added = inRow(item.dataset.word);
+    btn.disabled = added;
+    btn.innerHTML = addBtnInner(added);
+    btn.setAttribute('aria-label', added ? 'Already in Study' : 'Add to Study');
+  }
+
   const fmtScore = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const scorePill = n =>
     `<span class="wl-score${n > 0 ? ' pos' : n < 0 ? ' neg' : ''}" aria-label="Self-rating ${n}">${fmtScore(n)}</span>`;
@@ -427,6 +438,7 @@
         <div class="wl-item${open ? ' open' : ''}" data-word="${esc(w.word)}">
           <div class="wl-swipe">
             <button class="wl-act plus" data-delta="1" tabindex="-1" aria-label="Rating +1">+1</button>
+            <button class="wl-act add" tabindex="-1">${addBtnInner(false)}</button>
             <button class="wl-act minus" data-delta="-1" tabindex="-1" aria-label="Rating −1">−1</button>
             <button class="wl-row" aria-expanded="${open}">
               <img class="wl-cover" src="${w.cover}" alt="" decoding="async" draggable="false">
@@ -581,6 +593,7 @@
 
   // ---------- Swipe a word: right reveals +1, left reveals −1 ----------
   const ACT_W = 76, OPEN_AT = 52;
+  const openWidth = x => (x > 0 ? ACT_W : 2 * ACT_W); // right: +1 · left: Study and −1
   let swipe = null, openSwipe = null, suppressClickUntil = 0, suppressRow = null;
   function setOffset(row, x, animate) {
     row.style.transition = animate ? '' : 'none';
@@ -606,9 +619,11 @@
       swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       if (swipe.axis === 'y') { swipe = null; closeOpenSwipe(); return; }
       try { swipe.row.setPointerCapture(e.pointerId); } catch { /* fine without */ }
+      syncAddBtn(swipe.row.closest('.wl-item'));
     }
     let x = swipe.base + dx;
-    if (Math.abs(x) > ACT_W) x = Math.sign(x) * (ACT_W + (Math.abs(x) - ACT_W) * 0.3); // rubber band
+    const w = openWidth(x);
+    if (Math.abs(x) > w) x = Math.sign(x) * (w + (Math.abs(x) - w) * 0.3); // rubber band
     swipe.x = x;
     setOffset(swipe.row, x, false);
     e.preventDefault();
@@ -620,13 +635,13 @@
     if (s.axis !== 'x') return;
     suppressClickUntil = Date.now() + 400; // releasing a swipe isn't a tap on that row
     suppressRow = s.row;
-    const target = Math.abs(s.x) >= OPEN_AT ? Math.sign(s.x) * ACT_W : 0;
+    const target = Math.abs(s.x) >= OPEN_AT ? Math.sign(s.x) * openWidth(s.x) : 0;
     setOffset(s.row, target, true);
     openSwipe = target ? { row: s.row, offset: target } : null;
   }
   $('wordList').addEventListener('pointerup', endSwipe);
   $('wordList').addEventListener('pointercancel', endSwipe);
-  document.addEventListener('pointerdown', e => { if (openSwipe && !e.target.closest('.wl-swipe')) closeOpenSwipe(); });
+  document.addEventListener('pointerdown', e => { if (openSwipe && !e.target.closest?.('.wl-swipe')) closeOpenSwipe(); });
   window.addEventListener('scroll', () => { if (openSwipe && !swipe) closeOpenSwipe(); }, { passive: true });
 
   $('wordList').addEventListener('click', e => {
@@ -635,6 +650,14 @@
     const word = item.dataset.word;
     if (Date.now() < suppressClickUntil && e.target.closest('.wl-row') === suppressRow) return;
     const act = e.target.closest('.wl-act');
+    if (act && act.classList.contains('add')) {
+      if (act.disabled || !addToRow(word)) return; // still in Study (unread or within its 72 hours)
+      syncAddBtn(item);
+      closeOpenSwipe();
+      renderStories();
+      showToast(`Added “${word}” to Study`);
+      return;
+    }
     if (act) {
       // Change the rating, update the pill in place, then slide the row shut so it can't be tapped twice.
       const n = changeRating(word, Number(act.dataset.delta));
@@ -805,7 +828,7 @@
   // "Disappears in 71h 58m" under the title, counting down to the end of the word's 72 hours.
   function updateExpiry() {
     const w = queue[wi];
-    const readAt = w && getReadAt()[w.word];
+    const readAt = w && getRow().find(e => e.word === w.word)?.readAt;
     if (!readAt) { $('storyExpiry').textContent = ''; return; }
     const mins = Math.max(0, Math.ceil((readAt + READ_VISIBLE_MS - Date.now()) / 60000));
     const h = Math.floor(mins / 60), m = mins % 60;
@@ -983,9 +1006,9 @@
     const item = e.target.closest('button.story-item');
     if (!item) return;
     if (item.classList.contains('add')) {
-      topUpDeck();
-      renderStudy();
-      renderWordList();
+      document.querySelector('.nav-item[data-view="view-words"]').click();
+      window.scrollTo({ top: 0 });
+      showToast('Swipe a word left → Study to add it');
       return;
     }
     openStory(Number(item.dataset.index));
@@ -1020,16 +1043,17 @@
   updateMuteBtn();
   renderMonth();
   let lastDay = todayKey();
-  fetchWordList().then(() => { refreshDeck(); renderStudy(); renderWordList(); });
+  migrateRow();
+  fetchWordList().then(() => { pruneRow(); renderStudy(); renderWordList(); });
 
-  // The app can't wake itself at 00:00, so check whenever it's running or comes back to the front:
-  // on a new day re-read the word list and pick the day's words; otherwise drop read words past 72 hours.
-  // Words added in the sheet show up when the app comes back to the front (re-read at most every 5 minutes).
+  // Check whenever the app is running or comes back to the front: on a new day re-read the word list;
+  // drop Study words past their 72 hours. Words added in the sheet show up when the app comes back to
+  // the front (re-read at most every 5 minutes). Nothing is added to the Study row automatically.
   async function periodicCheck() {
+    pruneRow();
     if (todayKey() !== lastDay) {
       lastDay = todayKey();
       await fetchWordList();
-      refreshDeck();
       if (story.hidden) { renderStudy(); renderWordList(); }
     } else if (!document.hidden && Date.now() - lastFetch > 5 * 60000) {
       const before = loadedCsv;
