@@ -63,11 +63,18 @@
 
       <!-- Tab 3: Profile -->
       <section class="view" id="view-profile" aria-label="Profile">
-        <div class="placeholder">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-          <h2>Profile</h2>
-          <p>Coming soon.</p>
+        <div class="card profile-card">
+          <h2>Your learning records</h2>
+          <p class="profile-sub">Ratings, Study words and history are saved on this phone only. Keep a backup so they can't get lost.</p>
+          <div class="profile-stats" id="profileStats"></div>
+          <p class="backup-note" id="backupNote"></p>
+          <div class="profile-actions">
+            <button class="btn btn-primary" id="exportBtn">Export backup</button>
+            <button class="btn btn-outline" id="importBtn">Restore from backup</button>
+            <input type="file" id="importFile" class="visually-hidden" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+          </div>
         </div>
+        <p class="about" id="aboutLine"></p>
       </section>
     </main>
 
@@ -103,6 +110,17 @@
       <div class="modal-actions">
         <button class="btn btn-quiet" id="newWordsLater">Not now</button>
         <button class="btn btn-primary" id="newWordsLoad">Load</button>
+      </div>
+    </div>
+  </div>
+  <!-- Generic confirm dialog -->
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="modal-actions">
+        <button class="btn btn-quiet" id="confirmCancel">Cancel</button>
+        <button class="btn btn-primary" id="confirmOk">OK</button>
       </div>
     </div>
   </div>

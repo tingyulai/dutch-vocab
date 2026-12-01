@@ -1042,6 +1042,7 @@
       document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
       updateListHelpers();
+      if (btn.dataset.view === 'view-profile') renderProfile();
     });
   });
 
@@ -1056,6 +1057,108 @@
     store.set(THEME_KEY, next);
   });
 
+  // ---------- Backup & restore (Profile tab) ----------
+  // Everything that is the user's own learning record (the word list itself comes from the sheet).
+  // The same shape will be the cloud document once accounts exist.
+  const APP_VERSION = '2026.12.01';
+  const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
+    'dv.theme', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
+  const BACKUP_KEY = 'dv.lastBackup';
+  const FLASH_KEY = 'dv.flash'; // a toast to show after a reload
+
+  function exportState() {
+    const data = {};
+    for (const k of STATE_KEYS) { const v = store.get(k, undefined); if (v !== undefined) data[k] = v; }
+    return { app: 'dutch-vocab', version: 1, exportedAt: new Date().toISOString(), sheetUrl: SHEET_CSV_URL, data };
+  }
+  const isBackup = o => !!o && o.app === 'dutch-vocab' && o.version === 1 && !!o.data && typeof o.data === 'object';
+  function importState(o) {
+    for (const k of STATE_KEYS) {
+      if (k in o.data) store.set(k, o.data[k]);
+      else try { localStorage.removeItem(k); } catch { /* ignore */ }
+    }
+  }
+
+  function confirmDialog({ title, text, ok = 'OK' }) {
+    return new Promise(resolve => {
+      const m = $('confirmModal');
+      $('confirmTitle').textContent = title;
+      $('confirmText').textContent = text;
+      $('confirmOk').textContent = ok;
+      m.hidden = false;
+      $('confirmOk').focus();
+      const done = v => {
+        m.hidden = true;
+        $('confirmOk').onclick = $('confirmCancel').onclick = m.onclick = null;
+        resolve(v);
+      };
+      $('confirmOk').onclick = () => done(true);
+      $('confirmCancel').onclick = () => done(false);
+      m.onclick = e => { if (e.target === m) done(false); };
+    });
+  }
+
+  const daysAgo = t => {
+    const d = Math.floor((Date.now() - t) / 86400000);
+    return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+  };
+  function renderProfile() {
+    const ratings = getRatings();
+    const rated = Object.values(ratings).filter(n => n).length;
+    const inStudy = getRow().filter(isLive).length;
+    const days = Object.keys(getLog()).length;
+    $('profileStats').innerHTML = [[rated, 'words rated'], [inStudy, 'in Study'], [days, 'days studied']]
+      .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const last = store.get(BACKUP_KEY, 0);
+    const stale = !last || Date.now() - last > 7 * 86400000;
+    $('backupNote').textContent = last ? `Last backup: ${daysAgo(last)}${stale ? ' — time for a new one' : ''}` : 'No backup yet — export one now';
+    $('backupNote').classList.toggle('warn', stale);
+    $('aboutLine').textContent = `Dutch Vocabulary · version ${APP_VERSION}`;
+  }
+
+  async function exportBackup() {
+    const name = `dutch-vocab-backup-${todayKey()}.json`;
+    const blob = new Blob([JSON.stringify(exportState(), null, 1)], { type: 'application/json' });
+    const done = () => { store.set(BACKUP_KEY, Date.now()); renderProfile(); };
+    // On a phone, the share sheet offers "Save to Files"; elsewhere download the file.
+    const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+    if (file && matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); done(); showToast('Backup saved'); return; }
+      catch (e) { if (e.name === 'AbortError') return; /* fall back to a download */ }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    done();
+    showToast('Backup downloaded');
+  }
+
+  $('exportBtn').addEventListener('click', exportBackup);
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    let obj = null;
+    try { obj = JSON.parse(await f.text()); } catch { /* not JSON */ }
+    if (!isBackup(obj)) { showToast("That file isn't a Dutch Vocabulary backup"); return; }
+    const when = new Date(obj.exportedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const ok = await confirmDialog({
+      title: 'Restore this backup?',
+      text: `Your current records on this phone will be replaced by the backup from ${when}.`,
+      ok: 'Restore',
+    });
+    if (!ok) return;
+    importState(obj);
+    store.set(FLASH_KEY, `Restored the backup from ${when}`);
+    location.reload(); // start fresh so every screen and setting uses the restored records
+  });
+
+  // Ask the browser to keep this site's data even when the phone runs low on space.
+  try { navigator.storage?.persist?.(); } catch { /* not supported */ }
+
   // ---------- Boot ----------
   seedSampleHistory();
   migrateReadAt();
@@ -1065,7 +1168,9 @@
   renderMonth();
   let lastDay = todayKey();
   migrateRow();
-  fetchWordList().then(() => { pruneRow(); renderStudy(); renderWordList(); });
+  fetchWordList().then(() => { pruneRow(); renderStudy(); renderWordList(); renderProfile(); });
+  const flash = store.get(FLASH_KEY, '');
+  if (flash) { try { localStorage.removeItem(FLASH_KEY); } catch { /* ignore */ } setTimeout(() => showToast(flash), 400); }
 
   // Check whenever the app is running or comes back to the front: on a new day re-read the word list;
   // drop Study words past their 72 hours. Words added in the sheet show up when the app comes back to
