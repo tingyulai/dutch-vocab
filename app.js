@@ -1049,6 +1049,8 @@
   // ---------- Tabs ----------
   document.querySelectorAll('.nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
+      // Tapping Profile again while on it goes back to its list.
+      if (btn.dataset.view === 'view-profile' && btn.classList.contains('active')) showPfPage(null);
       stopListSpeech();
       document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
@@ -1127,6 +1129,8 @@
     $('backupNote').textContent = last ? `Last backup: ${daysAgo(last)}${stale ? ' — time for a new one' : ''}` : 'No backup yet — export one now';
     $('backupNote').classList.toggle('warn', stale);
     $('aboutLine').textContent = `Dutch Vocabulary · version ${APP_VERSION}`;
+    $('pfSubBackup').textContent = last ? `Last backup ${daysAgo(last)}` : 'No backup yet';
+    $('pfSubWords').textContent = SHEET_CSV_URL ? `${WORDS.length} words from your Google Sheet` : `${WORDS.length} sample words`;
     $('sheetSource').textContent = SHEET_CSV_URL
       ? `Reading ${WORDS.length} words from your Google Sheet.`
       : `Showing ${WORDS.length} sample words. Link your own Google Sheet to use your words.`;
@@ -1431,9 +1435,57 @@
       $('syncLine').className = `sync-line ${cloud.status}`;
     }
     $('recordsSub').textContent = u
-      ? 'Ratings, Study words and history are saved on this phone and in your account.'
+      ? 'Ratings, Study words and history are saved on this phone and in your account. A backup file is an extra copy you can always go back to.'
       : 'Ratings, Study words and history are saved on this phone only. Sign in or keep a backup so they can’t get lost.';
+    $('pfSubAccount').textContent = u ? (u.email || 'Signed in') : 'Not signed in';
+    $('deleteCard').hidden = !u;
+    // Google accounts confirm with Google instead of a password.
+    $('deletePass').hidden = !!u && !u.providerData.some(p => p.providerId === 'password');
   }
+
+  // Delete the account: confirm, prove it's you again (Firebase requires a recent sign-in),
+  // remove the cloud document, then the account itself. Records on this phone are kept.
+  $('deleteForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const u = cloud.user;
+    if (!u || !cloud.fb) return;
+    const usesPassword = u.providerData.some(p => p.providerId === 'password');
+    const pass = $('deletePass').value;
+    if (usesPassword && !pass) { showToast('Enter your password to confirm'); return; }
+    const ok = await confirmDialog({
+      title: 'Delete your account?',
+      text: `${u.email || 'This account'} and its learning records in the cloud will be deleted for good. Records on this phone stay.`,
+      ok: 'Delete', cancel: 'Keep my account',
+    });
+    if (!ok) return;
+    const btn = $('deleteBtn');
+    btn.disabled = true;
+    const { A, F } = cloud.fb;
+    try {
+      if (usesPassword) await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pass));
+      else await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider());
+      clearTimeout(cloud.timer);
+      store.remove(SYNC_UID_KEY); // stop syncing before anything else happens
+      await F.deleteDoc(cloud.ref());
+      await A.deleteUser(u);
+      store.remove(DIRTY_KEY); store.remove(LAST_SYNC_KEY);
+      $('deletePass').value = '';
+      showToast('Your account was deleted · records on this phone stay');
+    } catch (err) {
+      if (cloud.user) store.set(SYNC_UID_KEY, cloud.user.uid); // still signed in: keep syncing
+      showToast(authError(err));
+    }
+    btn.disabled = false;
+  });
+
+  // ---------- Profile: list → page ----------
+  function showPfPage(name) {
+    $('pfHome').hidden = !!name;
+    document.querySelectorAll('.pf-page').forEach(p => { p.hidden = p.id !== `pf-${name}`; });
+    window.scrollTo({ top: 0 });
+  }
+  document.querySelectorAll('.pf-row').forEach(r => r.addEventListener('click', () => showPfPage(r.dataset.page)));
+  document.querySelectorAll('.pf-back').forEach(b => b.addEventListener('click', () => showPfPage(null)));
 
   // Push unsent changes when leaving; pull newer ones when coming back.
   document.addEventListener('visibilitychange', () => {
