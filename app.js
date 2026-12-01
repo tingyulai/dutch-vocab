@@ -177,9 +177,21 @@
     if (!list.includes(word)) { list.push(word); log[key] = list; store.set(LOG_KEY, log); }
     const readAt = getReadAt();
     if (!readAt[word]) { readAt[word] = Date.now(); store.set(READ_KEY, readAt); }
-    // In the Study row, the first read after it was added starts its 72 hours.
+    // In the Study row, finishing the story (after it was added) starts its 72 hours.
     const row = getRow(), entry = row.find(e => e.word === word);
-    if (entry && !entry.readAt) { entry.readAt = Date.now(); saveRow(row); }
+    if (entry && !entry.readAt) {
+      entry.readAt = Date.now();
+      delete entry.progress; delete entry.quizPick;
+      saveRow(row);
+    }
+  }
+  // Where an unfinished story was left (slide index) and which sentence its quiz uses, so it resumes there.
+  const unreadEntry = word => getRow().find(e => e.word === word && !e.readAt);
+  function saveProgress(word, patch) {
+    const row = getRow(), entry = row.find(e => e.word === word && !e.readAt);
+    if (!entry) return;
+    Object.assign(entry, patch);
+    saveRow(row);
   }
   const studiedToday = () => getLog()[todayKey()] || [];
 
@@ -763,22 +775,28 @@
   function showWord(index, sentence) {
     wi = index;
     const w = queue[wi];
-    markStudied(w.word);
     countReview(w.word);
     $('storyWord').textContent = w.word;
     updateExpiry();
     $('storyAvatar').style.backgroundImage = `url("${w.cover}")`;
-    slides = buildSlides(w);
+    const entry = unreadEntry(w.word);
+    slides = buildSlides(w, entry);
     $('storyBars').innerHTML = slides.map(() => '<div class="bar"><i></i></div>').join('');
-    startSentence(sentence === 'last' ? slides.length - 1 : sentence);
+    let start = sentence === 'last' ? slides.length - 1 : sentence;
+    // An unfinished story carries on from the slide it was left on.
+    if (sentence === 0 && entry && entry.progress > 0 && entry.progress < slides.length) start = entry.progress;
+    startSentence(start);
   }
 
-  // Quiz at the end of every story: one of the sentences, picked at random each visit.
+  // Quiz at the end of every story: one of the sentences, picked at random.
   // Slide "q" shows its English for a few seconds; slide "a" shows and reads the Dutch, with +1 / −1.
-  function buildSlides(w) {
-    const withEn = w.examples.filter(ex => ex.en);
+  // An unfinished story keeps its pick, so resuming on the quiz shows the same sentence.
+  function buildSlides(w, entry) {
+    const withEn = w.examples.map((ex, i) => i).filter(i => w.examples[i].en);
     if (!withEn.length) return w.slides;
-    const pick = withEn[Math.floor(Math.random() * withEn.length)];
+    let i = entry && withEn.includes(entry.quizPick) ? entry.quizPick : withEn[Math.floor(Math.random() * withEn.length)];
+    if (entry && entry.quizPick !== i) saveProgress(w.word, { quizPick: i });
+    const pick = w.examples[i];
     return [...w.slides, { ...pick, quiz: 'q' }, { ...pick, quiz: 'a' }];
   }
 
@@ -847,6 +865,7 @@
     clearPause();
     si = index;
     const ex = slides[si];
+    if (unreadEntry(queue[wi].word)?.progress !== si) saveProgress(queue[wi].word, { progress: si });
     if (ex.quiz === 'q') { $('storyNl').textContent = ex.en; $('storyEn').textContent = ''; }
     else { $('storyNl').innerHTML = ex.html; $('storyEn').textContent = ex.en; }
     body.classList.toggle('word-slide', !!ex.isWord);
@@ -898,8 +917,10 @@
   }
 
   function nextSentence() {
-    if (si < slides.length - 1) startSentence(si + 1);
-    else nextWord();
+    if (si < slides.length - 1) return startSentence(si + 1);
+    // Got past the last slide: only now does the word count as read (grey circle, 72 hours start).
+    markStudied(queue[wi].word);
+    nextWord();
   }
   function prevSentence() {
     if (si > 0) startSentence(si - 1);
