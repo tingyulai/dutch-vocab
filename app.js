@@ -23,8 +23,14 @@
     },
     set(key, value) {
       try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+      if (onStoreSet) onStoreSet(key); // cloud sync listens for changes to learning records
+    },
+    remove(key) {
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      if (onStoreSet) onStoreSet(key);
     },
   };
+  let onStoreSet = null;
 
   // ---------- CSV ----------
   function parseCSV(text) {
@@ -125,7 +131,12 @@
 
   // The word list comes from the Google Sheet (published as CSV) so words can be added from the phone.
   // If it can't be reached, use words.csv from the site, then the last copy that loaded (offline).
-  const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5iNQR0NAour4AAi3x3maT2uUKPDhacQ1DVCUiSqBqY4kqaFIpsMQCc6hLwkKmiJQHqQI9sbYis4WK/pub?output=csv';
+  // Each person links their own published sheet (Profile → Word list); with none, the sample words.csv is used.
+  // A signed-in user's link comes from their account. This device used the original sheet before accounts.
+  const SHEET_KEY = 'dv.sheetUrl';
+  const LEGACY_SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5iNQR0NAour4AAi3x3maT2uUKPDhacQ1DVCUiSqBqY4kqaFIpsMQCc6hLwkKmiJQHqQI9sbYis4WK/pub?output=csv';
+  if (store.get(SHEET_KEY, null) === null && store.get(WORDS_CSV_KEY, null)) store.set(SHEET_KEY, LEGACY_SHEET);
+  let SHEET_CSV_URL = store.get(SHEET_KEY, '') || '';
   let lastFetch = 0, loadedCsv = '';
 
   // Fetches one source and returns its text, or null if it can't be reached or holds no words
@@ -1075,16 +1086,18 @@
   function importState(o) {
     for (const k of STATE_KEYS) {
       if (k in o.data) store.set(k, o.data[k]);
-      else try { localStorage.removeItem(k); } catch { /* ignore */ }
+      else store.remove(k);
     }
+    if (o.sheetUrl && !SHEET_CSV_URL) store.set(SHEET_KEY, o.sheetUrl);
   }
 
-  function confirmDialog({ title, text, ok = 'OK' }) {
+  function confirmDialog({ title, text, ok = 'OK', cancel = 'Cancel' }) {
     return new Promise(resolve => {
       const m = $('confirmModal');
       $('confirmTitle').textContent = title;
       $('confirmText').textContent = text;
       $('confirmOk').textContent = ok;
+      $('confirmCancel').textContent = cancel;
       m.hidden = false;
       $('confirmOk').focus();
       const done = v => {
@@ -1114,6 +1127,11 @@
     $('backupNote').textContent = last ? `Last backup: ${daysAgo(last)}${stale ? ' — time for a new one' : ''}` : 'No backup yet — export one now';
     $('backupNote').classList.toggle('warn', stale);
     $('aboutLine').textContent = `Dutch Vocabulary · version ${APP_VERSION}`;
+    $('sheetSource').textContent = SHEET_CSV_URL
+      ? `Reading ${WORDS.length} words from your Google Sheet.`
+      : `Showing ${WORDS.length} sample words. Link your own Google Sheet to use your words.`;
+    if (document.activeElement !== $('sheetInput')) $('sheetInput').value = SHEET_CSV_URL;
+    renderAccount();
   }
 
   async function exportBackup() {
@@ -1159,8 +1177,272 @@
   // Ask the browser to keep this site's data even when the phone runs low on space.
   try { navigator.storage?.persist?.(); } catch { /* not supported */ }
 
+  // ---------- Word list source (Profile → Word list) ----------
+  async function useSheet(url, { quiet = false } = {}) {
+    url = (url || '').trim();
+    if (!url) {
+      SHEET_CSV_URL = '';
+      store.set(SHEET_KEY, '');
+      await fetchWordList();
+    } else {
+      const text = await loadListText(url);
+      if (!text) { if (!quiet) showToast("Couldn't read words from that link — is it the CSV “Publish to web” link?"); return false; }
+      SHEET_CSV_URL = url;
+      store.set(SHEET_KEY, url);
+      applyList(text);
+    }
+    pruneRow(); renderStudy(); renderWordList(); renderProfile();
+    if (cloud.user) cloud.push();
+    if (!quiet) showToast(url ? `Word list linked · ${WORDS.length} words` : 'Using the sample words');
+    return true;
+  }
+  $('sheetForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('sheetSave');
+    btn.disabled = true;
+    await useSheet($('sheetInput').value);
+    btn.disabled = false;
+  });
+
+  // ---------- Accounts & cloud sync (Firebase) ----------
+  // localStorage stays the working copy (fast, works offline). When signed in, changes to the learning
+  // records are pushed to Firestore (users/{uid}) a moment later, and newer cloud data is pulled when the
+  // app starts or comes back to the front. Signed out, the app works exactly as before.
+  const FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyDpEzqzdc_km_Yc5IIm5fktLJlYA49zkwo',
+    authDomain: 'dutch-vocab-app-van-tina.firebaseapp.com',
+    projectId: 'dutch-vocab-app-van-tina',
+    storageBucket: 'dutch-vocab-app-van-tina.firebasestorage.app',
+    messagingSenderId: '895623715774',
+    appId: '1:895623715774:web:6294e5e634a08883c4f7ef',
+  };
+  const FIREBASE_VERSION = '10.12.2';
+  const SYNC_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews', 'dv.wordSort', 'dv.muted', 'dv.theme'];
+  const SYNC_UID_KEY = 'dv.syncUid', DIRTY_KEY = 'dv.syncDirty', LAST_SYNC_KEY = 'dv.lastSync';
+
+  const cloud = {
+    fb: null, user: null, status: 'off', applying: false, timer: 0,
+
+    async load() {
+      if (this.fb) return this.fb;
+      const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/`;
+      const [appM, A, F] = await Promise.all([
+        import(`${base}firebase-app.js`), import(`${base}firebase-auth.js`), import(`${base}firebase-firestore.js`)]);
+      const app = appM.initializeApp(FIREBASE_CONFIG);
+      this.fb = { A, F, auth: A.getAuth(app), db: F.getFirestore(app) };
+      A.onAuthStateChanged(this.fb.auth, u => this.onUser(u));
+      return this.fb;
+    },
+    ref() { return this.fb.F.doc(this.fb.db, 'users', this.user.uid); },
+
+    // Learning records as stored in the cloud: { ratings, row, readAt, studyLog, reviews, wordSort, muted, theme }.
+    localData() {
+      const d = {};
+      for (const k of SYNC_KEYS) { const v = store.get(k, undefined); if (v !== undefined && v !== null) d[k.slice(3)] = v; }
+      return d;
+    },
+    applyData(d) {
+      this.applying = true;
+      for (const k of SYNC_KEYS) { const v = d[k.slice(3)]; if (v === undefined) store.remove(k); else store.set(k, v); }
+      this.applying = false;
+      // Settings live in variables too.
+      wordSort = store.get(SORT_KEY, 'az');
+      muted = store.get(MUTE_KEY, false); updateMuteBtn();
+      const th = store.get(THEME_KEY, null); if (th) root.dataset.theme = th;
+      if (story.hidden) { pruneRow(); renderStudy(); renderWordList(); }
+      renderProfile();
+    },
+    hasProgress(d) {
+      return !!d && ['ratings', 'row', 'studyLog', 'readAt'].some(k => d[k] && Object.keys(d[k]).length);
+    },
+    // Both sides changed since the last sync: combine instead of losing either side.
+    merge(local, remote) {
+      const out = { ...remote, ...local };
+      out.ratings = { ...(remote.ratings || {}), ...(local.ratings || {}) };
+      out.reviews = { ...(remote.reviews || {}) };
+      for (const [w, n] of Object.entries(local.reviews || {})) out.reviews[w] = Math.max(n, out.reviews[w] || 0);
+      out.readAt = { ...(remote.readAt || {}) };
+      for (const [w, t] of Object.entries(local.readAt || {})) out.readAt[w] = Math.min(t, out.readAt[w] || Infinity);
+      out.studyLog = { ...(remote.studyLog || {}) };
+      for (const [day, words] of Object.entries(local.studyLog || {})) out.studyLog[day] = [...new Set([...(out.studyLog[day] || []), ...words])];
+      const byWord = new Map();
+      const stamp = e => Math.max(e.addedAt || 0, e.readAt || 0);
+      for (const e of [...(remote.row || []), ...(local.row || [])]) {
+        const cur = byWord.get(e.word);
+        if (!cur || stamp(e) >= stamp(cur)) byWord.set(e.word, e);
+      }
+      out.row = [...byWord.values()];
+      return out;
+    },
+
+    async onUser(u) {
+      this.user = u;
+      if (!u) { this.status = 'off'; renderAccount(); return; }
+      this.status = 'syncing'; renderAccount();
+      let snap;
+      try { snap = await withTimeout(this.fb.F.getDoc(this.ref()), 12000); }
+      catch (err) { this.status = err?.code === 'permission-denied' ? 'denied' : 'offline'; renderAccount(); return; }
+      const remote = snap.exists() ? snap.data() : null;
+      const remoteData = remote?.data || {};
+      if (store.get(SYNC_UID_KEY, null) !== u.uid) {
+        // First sign-in on this device for this account.
+        const localHas = this.hasProgress(this.localData()), remoteHas = this.hasProgress(remoteData);
+        let keepLocal = !remoteHas;
+        if (localHas && remoteHas) {
+          keepLocal = await confirmDialog({
+            title: 'Which records to keep?',
+            text: 'Your account already has learning records in the cloud, and this phone has its own. Keep this phone’s records (they replace the cloud copy), or use the cloud’s?',
+            ok: 'Keep this phone’s', cancel: 'Use the cloud’s',
+          });
+        }
+        store.set(SYNC_UID_KEY, u.uid);
+        if (keepLocal) await this.push();
+        else { this.applyData(remoteData); store.set(LAST_SYNC_KEY, remote.updatedAt || Date.now()); store.set(DIRTY_KEY, false); }
+      } else {
+        await this.pull(remote);
+      }
+      // The word list: the account's sheet wins; otherwise save this device's sheet to the account.
+      if (remote?.sheetUrl && remote.sheetUrl !== SHEET_CSV_URL) await useSheet(remote.sheetUrl, { quiet: true });
+      else if (!remote?.sheetUrl && SHEET_CSV_URL) await this.push();
+      if (this.status === 'syncing') this.status = 'synced';
+      renderAccount();
+    },
+
+    // Bring in newer cloud data (from another device). If this device also has unsent changes, merge.
+    async pull(remote) {
+      if (!this.user) return;
+      if (remote === undefined) {
+        try { const s = await withTimeout(this.fb.F.getDoc(this.ref()), 12000); remote = s.exists() ? s.data() : null; }
+        catch { this.status = 'offline'; renderAccount(); return; }
+      }
+      const dirty = store.get(DIRTY_KEY, false);
+      if (remote && (remote.updatedAt || 0) > store.get(LAST_SYNC_KEY, 0)) {
+        if (dirty) { this.applyData(this.merge(this.localData(), remote.data || {})); await this.push(); }
+        else { this.applyData(remote.data || {}); store.set(LAST_SYNC_KEY, remote.updatedAt); this.status = 'synced'; }
+        if (remote.sheetUrl && remote.sheetUrl !== SHEET_CSV_URL) await useSheet(remote.sheetUrl, { quiet: true });
+      } else if (dirty || !remote) {
+        await this.push();
+      } else {
+        this.status = 'synced';
+      }
+      renderAccount();
+    },
+
+    async push() {
+      if (!this.user || !this.fb) return;
+      clearTimeout(this.timer);
+      const t = Date.now();
+      this.status = 'syncing'; renderAccount();
+      try {
+        await withTimeout(this.fb.F.setDoc(this.ref(), {
+          version: 1, updatedAt: t, email: this.user.email || null,
+          sheetUrl: SHEET_CSV_URL || null, data: this.localData(),
+        }), 12000);
+        store.set(LAST_SYNC_KEY, t);
+        store.set(DIRTY_KEY, false);
+        this.status = 'synced';
+      } catch (err) {
+        this.status = err?.code === 'permission-denied' ? 'denied' : 'offline'; // stays "dirty": retried later
+      }
+      renderAccount();
+    },
+    schedulePush() {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.push(), 2000);
+    },
+  };
+
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+  // Any change to the learning records marks them as not yet in the cloud.
+  onStoreSet = key => {
+    if (cloud.applying || !SYNC_KEYS.includes(key) || !store.get(SYNC_UID_KEY, null)) return;
+    try { localStorage.setItem(DIRTY_KEY, 'true'); } catch { /* ignore */ }
+    if (cloud.user) cloud.schedulePush();
+  };
+
+  const AUTH_ERRORS = {
+    'auth/invalid-email': 'That email address doesn’t look right.',
+    'auth/missing-password': 'Please enter a password.',
+    'auth/invalid-credential': 'Email or password is wrong.',
+    'auth/wrong-password': 'Email or password is wrong.',
+    'auth/user-not-found': 'No account with that email — tap “Create account”.',
+    'auth/email-already-in-use': 'There’s already an account with that email — tap “Sign in”.',
+    'auth/weak-password': 'Use a password of at least 6 characters.',
+    'auth/too-many-requests': 'Too many tries — please wait a moment.',
+    'auth/network-request-failed': 'No connection — check your internet.',
+    'auth/operation-not-allowed': 'This sign-in method isn’t switched on yet (Firebase → Authentication).',
+    'auth/unauthorized-domain': 'This site isn’t allowed yet (Firebase → Authentication → Authorised domains).',
+    'auth/popup-blocked': 'The Google window was blocked. Open the app in Safari to use Google sign-in.',
+    'auth/operation-not-supported-in-this-environment': 'Google sign-in doesn’t work here. Open the app in Safari, or use email and password.',
+  };
+  const authError = err => AUTH_ERRORS[err?.code] || (err?.message === 'timeout' ? 'No connection — check your internet.' : 'Something went wrong — please try again.');
+
+  async function authAction(btn, fn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { const fb = await cloud.load(); await fn(fb); }
+    catch (err) { if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') showToast(authError(err)); }
+    btn.disabled = false;
+  }
+  const authFields = () => ({ email: $('authEmail').value.trim(), pass: $('authPass').value });
+
+  $('authForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const { email, pass } = authFields();
+    authAction($('signInBtn'), fb => fb.A.signInWithEmailAndPassword(fb.auth, email, pass));
+  });
+  $('signUpBtn').addEventListener('click', () => {
+    const { email, pass } = authFields();
+    authAction($('signUpBtn'), fb => fb.A.createUserWithEmailAndPassword(fb.auth, email, pass));
+  });
+  $('forgotBtn').addEventListener('click', () => {
+    const { email } = authFields();
+    if (!email) { showToast('Type your email first, then tap “Forgot password?”'); return; }
+    authAction($('forgotBtn'), async fb => {
+      await fb.A.sendPasswordResetEmail(fb.auth, email);
+      showToast('Password reset email sent — check your inbox');
+    });
+  });
+  $('googleBtn').addEventListener('click', () => {
+    authAction($('googleBtn'), fb => fb.A.signInWithPopup(fb.auth, new fb.A.GoogleAuthProvider()));
+  });
+  $('signOutBtn').addEventListener('click', async () => {
+    if (store.get(DIRTY_KEY, false)) await cloud.push();
+    await cloud.fb?.A.signOut(cloud.fb.auth);
+    store.remove(SYNC_UID_KEY);
+    showToast('Signed out · your records stay on this phone');
+  });
+  $('syncNowBtn').addEventListener('click', () => cloud.pull());
+
+  function renderAccount() {
+    const u = cloud.user;
+    $('signedOut').hidden = !!u;
+    $('signedIn').hidden = !u;
+    if (u) {
+      $('accountEmail').textContent = u.email || 'your Google account';
+      const last = store.get(LAST_SYNC_KEY, 0);
+      $('syncLine').textContent = {
+        syncing: 'Syncing…',
+        synced: `Saved to the cloud${last ? ` · ${new Date(last).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}`,
+        offline: 'Offline — changes will sync when you’re back online',
+        denied: 'The cloud refused to save (check the Firestore rules)',
+      }[cloud.status] || '';
+      $('syncLine').className = `sync-line ${cloud.status}`;
+    }
+    $('recordsSub').textContent = u
+      ? 'Ratings, Study words and history are saved on this phone and in your account.'
+      : 'Ratings, Study words and history are saved on this phone only. Sign in or keep a backup so they can’t get lost.';
+  }
+
+  // Push unsent changes when leaving; pull newer ones when coming back.
+  document.addEventListener('visibilitychange', () => {
+    if (!cloud.user) return;
+    if (document.hidden) { if (store.get(DIRTY_KEY, false)) cloud.push(); }
+    else cloud.pull();
+  });
+
   // ---------- Boot ----------
-  seedSampleHistory();
   migrateReadAt();
   migrateReviews();
   migrateDeNames();
@@ -1169,6 +1451,8 @@
   let lastDay = todayKey();
   migrateRow();
   fetchWordList().then(() => { pruneRow(); renderStudy(); renderWordList(); renderProfile(); });
+  // Signed in before on this device: connect to the account in the background.
+  if (store.get(SYNC_UID_KEY, null)) cloud.load().catch(() => { cloud.status = 'offline'; renderAccount(); });
   const flash = store.get(FLASH_KEY, '');
   if (flash) { try { localStorage.removeItem(FLASH_KEY); } catch { /* ignore */ } setTimeout(() => showToast(flash), 400); }
 

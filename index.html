@@ -63,9 +63,56 @@
 
       <!-- Tab 3: Profile -->
       <section class="view" id="view-profile" aria-label="Profile">
+        <div class="card profile-card" id="accountCard">
+          <h2>Account</h2>
+          <div id="signedOut">
+            <p class="profile-sub">Sign in to keep your learning records safe in the cloud and use them on any device.</p>
+            <form id="authForm" class="auth-form" novalidate>
+              <input type="email" id="authEmail" placeholder="Email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
+              <input type="password" id="authPass" placeholder="Password (at least 6 characters)" autocomplete="current-password">
+              <div class="profile-actions">
+                <button type="submit" class="btn btn-primary" id="signInBtn">Sign in</button>
+                <button type="button" class="btn btn-outline" id="signUpBtn">Create account</button>
+              </div>
+              <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
+            </form>
+            <div class="or"><span>or</span></div>
+            <button class="btn btn-outline google-btn" id="googleBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7z" fill="#4285F4" stroke="none"/><path d="M12 21c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9.5 9.5 0 0 0 12 21z" fill="#34A853" stroke="none"/><path d="M6.7 13.3a5.7 5.7 0 0 1 0-3.6V7.2H3.5a9.5 9.5 0 0 0 0 8.6l3.2-2.5z" fill="#FBBC05" stroke="none"/><path d="M12 5.8c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9.5 9.5 0 0 0 3.5 7.2l3.2 2.5C7.4 7.5 9.5 5.8 12 5.8z" fill="#EA4335" stroke="none"/></svg>
+              Continue with Google
+            </button>
+          </div>
+          <div id="signedIn" hidden>
+            <p class="account-line">Signed in as <b id="accountEmail"></b></p>
+            <p class="sync-line" id="syncLine"></p>
+            <div class="profile-actions">
+              <button class="btn btn-outline" id="syncNowBtn">Sync now</button>
+              <button class="btn btn-quiet" id="signOutBtn">Sign out</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card profile-card">
+          <h2>Word list</h2>
+          <p class="profile-sub" id="sheetSource"></p>
+          <form id="sheetForm" class="auth-form" novalidate>
+            <input type="url" id="sheetInput" placeholder="Paste your sheet’s CSV link" autocapitalize="off" spellcheck="false">
+            <button type="submit" class="btn btn-primary" id="sheetSave">Use this list</button>
+          </form>
+          <details class="howto">
+            <summary>How do I get this link?</summary>
+            <ol>
+              <li>Make a Google Sheet with these columns: <b>Words</b>, <b>Example 1</b>, <b>Example 1 en</b>, <b>Example 2</b>, <b>Example 2 en</b>, <b>Example 3</b>, <b>Example 3 en</b>. One word per row.</li>
+              <li>Optional: put <b>[brackets]</b> around the word in a sentence to choose what gets highlighted.</li>
+              <li>In Google Sheets: <b>File → Share → Publish to web</b> → choose the sheet → <b>Comma-separated values (.csv)</b> → Publish.</li>
+              <li>Copy the link and paste it above. New rows show up in the app within a few minutes.</li>
+            </ol>
+          </details>
+        </div>
+
         <div class="card profile-card">
           <h2>Your learning records</h2>
-          <p class="profile-sub">Ratings, Study words and history are saved on this phone only. Keep a backup so they can't get lost.</p>
+          <p class="profile-sub" id="recordsSub">Ratings, Study words and history are saved on this phone only. Keep a backup so they can't get lost.</p>
           <div class="profile-stats" id="profileStats"></div>
           <p class="backup-note" id="backupNote"></p>
           <div class="profile-actions">
