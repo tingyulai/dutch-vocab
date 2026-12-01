@@ -87,12 +87,22 @@
   function parseWords(text) {
     const rows = parseCSV(text.replace(/^﻿/, '').trim());
     const seen = new Set();
-    return rows.slice(1).map(r => {
-      // A whole line pasted into column A ("word,sentence,English,…"): split it into its columns.
-      if (r.slice(1).every(v => !cell(v)) && /[,;]/.test(r[0] || '')) {
-        const byComma = parseCSV(r[0])[0] || [];
-        r = byComma.length >= 3 ? byComma : r[0].split(';');
+    // Skip the first row only when it is a header ("Words, Example 1, …"); AI-made tables have none.
+    const isHeader = r => /^(words?|woord(en)?|nederlands)$/i.test(cell(r[0])) || /^example/i.test(cell(r[1]));
+    const body = rows.length && isHeader(rows[0]) ? rows.slice(1) : rows;
+    return body.map(r => {
+      if (r.slice(1).every(v => !cell(v))) {
+        const one = r[0] || '';
+        if (/^\s*\|/.test(one)) {
+          // A Markdown table row pasted as text: "| word | sentence | English | … |"
+          r = one.trim().replace(/^\|/, '').replace(/\|$/, '').split('|');
+        } else if (/[,;]/.test(one)) {
+          // A whole line pasted into column A ("word,sentence,English,…"): split it into its columns.
+          const byComma = parseCSV(one)[0] || [];
+          r = byComma.length >= 3 ? byComma : one.split(';');
+        }
       }
+      if (/^[\s:|-]+$/.test(r.join(''))) r = ['']; // a Markdown "| --- | --- |" divider line
       const word = dropDe(cell(r[0]));
       const examples = [];
       for (let i = 1; i < r.length; i += 2) {
@@ -1478,10 +1488,38 @@
     btn.disabled = false;
   });
 
+  // ---------- Word list guide: copy the AI instructions ----------
+  $('copyPrompt').addEventListener('click', async () => {
+    const text = $('aiPrompt').textContent;
+    try { await navigator.clipboard.writeText(text); showToast('Instructions copied — paste them into the chatbot'); }
+    catch {
+      // Older browsers: select the text so it can be copied by hand.
+      const range = document.createRange(); range.selectNodeContents($('aiPrompt'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      showToast('Text selected — tap Copy');
+    }
+  });
+
+  // ---------- Voice page ----------
+  function renderVoice() {
+    if (!synth) { $('voiceNow').textContent = 'This browser has no text-to-speech, so the app can’t play audio.'; $('voiceTest').hidden = true; return; }
+    pickVoice();
+    $('voiceNow').innerHTML = dutchVoice
+      ? `Voice in use: <b>${esc(dutchVoice.name)}</b> (${esc(dutchVoice.lang)})`
+      : 'No Dutch voice found on this device — the app falls back to the default voice. Download one below.';
+  }
+  // Voices can load a moment after start-up; refresh the line if the Voice page is open.
+  synth?.addEventListener?.('voiceschanged', () => { if (!$('pf-voice').hidden) renderVoice(); });
+  $('voiceTest').addEventListener('click', () => {
+    stopListSpeech();
+    speak('Goedemorgen! Ik leer elke dag nieuwe Nederlandse woorden.', 1, () => {}, true);
+  });
+
   // ---------- Profile: list → page ----------
   function showPfPage(name) {
     $('pfHome').hidden = !!name;
     document.querySelectorAll('.pf-page').forEach(p => { p.hidden = p.id !== `pf-${name}`; });
+    if (name === 'voice') renderVoice();
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll('.pf-row').forEach(r => r.addEventListener('click', () => showPfPage(r.dataset.page)));

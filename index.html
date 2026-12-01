@@ -82,7 +82,7 @@
             </button>
             <button class="pf-row" data-page="voice">
               <span class="pf-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
-              <span class="pf-text"><b>Voice</b><small>Coming soon</small></span>
+              <span class="pf-text"><b>Voice</b><small>Text-to-speech and a nicer Dutch voice</small></span>
               <svg class="pf-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
             </button>
             <button class="pf-row" data-page="theme">
@@ -164,12 +164,45 @@
             </form>
             <details class="howto">
               <summary>How do I get this link?</summary>
+              <p>This app is free but still under development, so it can’t write example sentences by itself. Use ChatGPT (or another AI chatbot) together with Google Sheets to build your word list.</p>
+
+              <h4>1. Google Sheets</h4>
               <ol>
-                <li>Make a Google Sheet with these columns: <b>Words</b>, <b>Example 1</b>, <b>Example 1 en</b>, <b>Example 2</b>, <b>Example 2 en</b>, <b>Example 3</b>, <b>Example 3 en</b>. One word per row.</li>
-                <li>Optional: put <b>[brackets]</b> around the word in a sentence to choose what gets highlighted.</li>
-                <li>In Google Sheets: <b>File → Share → Publish to web</b> → choose the sheet → <b>Comma-separated values (.csv)</b> → Publish.</li>
-                <li>Copy the link and paste it above. New rows show up in the app within a few minutes.</li>
+                <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and create a new spreadsheet with your Google account.</li>
+                <li>Go to <b>File → Share → Publish to web</b>:
+                  <ol type="a">
+                    <li>Select <b>Comma-separated values (.csv)</b>.</li>
+                    <li>Click <b>Publish</b>, then <b>OK</b> to confirm.</li>
+                  </ol>
+                </li>
+                <li>Copy the link it gives you (it starts with <code>https://docs.google.com/spreadsheets/d/e/…</code> and ends with <code>output=csv</code>) and paste it into the box above.</li>
               </ol>
+
+              <h4>2. ChatGPT or another AI chatbot</h4>
+              <ol>
+                <li>Paste these instructions into the chatbot:
+                  <pre class="prompt" id="aiPrompt">I will give you many Dutch words. Please generate three example sentences for each word, along with their English translations.
+- Keep the sentences at B1 level or below whenever possible.
+- If the word is a verb, try to show different ways of using it with fixed prepositions across the three example sentences.
+- Do not include the articles de or het in the first column (the vocabulary word). Only use them in the example sentences where appropriate.
+- Put [square brackets] around the vocabulary word (or its parts) in each example sentence.
+- Follow the format shown below.
+
+Output format:
+- Table only.
+- No header row.
+- No title or extra text outside the table.
+
+| afhankelijk | Het succes is [afhankelijk] van de samenwerking. | Success depends on cooperation. | Het [hangt] [af] van de situatie. | It depends on the situation. | Of we morgen gaan wandelen, [hangt] [af] van het weer. | Whether we go for a walk tomorrow depends on the weather. |
+| voorbereiden | Ik [bereid] me [voor] op het sollicitatiegesprek. | I am preparing for the job interview. | Zij [bereidt] zich [voor] op haar examen. | She is preparing for her exam. | Ik moet me goed [voorbereiden] op mijn Nederlandse examen. | I need to prepare well for my Dutch exam. |
+| rekening houden | We moeten [rekening houden] met de kosten. | We must take the costs into account. | [Houd rekening] met het verkeer. | Take traffic into account. | Je moet [rekening houden] met de wensen van de klant. | You must take the client's wishes into account. |</pre>
+                  <button type="button" class="btn btn-outline copy-btn" id="copyPrompt">Copy instructions</button>
+                </li>
+                <li>Then type the Dutch words you want to add, and copy the table the chatbot gives back.</li>
+              </ol>
+
+              <h4>3. Update Google Sheets</h4>
+              <p>Paste the table into your Google Sheet, below the words you already have. Google updates the published version within about 5 minutes. To check sooner, tap the refresh button at the top right of the Word list page.</p>
             </details>
           </div>
         </div>
@@ -178,7 +211,17 @@
         <div class="pf-page" id="pf-voice" hidden>
           <button class="pf-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Profile</button>
           <h2 class="pf-title">Voice</h2>
-          <div class="card profile-card"><p class="profile-sub pf-soon">Voice settings are coming soon.</p></div>
+          <div class="card profile-card voice-card">
+            <p class="profile-sub">The audio comes from your browser’s built-in text-to-speech, not from real recordings. How good the Dutch sounds depends on whether your phone or computer has a Dutch voice installed. The progress bar times itself to the actual speech.</p>
+            <p class="voice-now" id="voiceNow"></p>
+            <button type="button" class="btn btn-outline" id="voiceTest">Play a test sentence</button>
+            <h4>Get a nicer Dutch voice</h4>
+            <ul>
+              <li><b>iPhone:</b> Settings → Accessibility → Spoken Content → Voices → Dutch, then download a better-quality voice (marked “Enhanced” or “Premium”).</li>
+              <li><b>Android:</b> Settings → Sound and vibration → Voice selection → Dutch, then download a better-quality voice. (Menu names differ a little between phones.)</li>
+            </ul>
+            <p class="profile-sub">After downloading, close the app completely and open it again so it picks up the new voice.</p>
+          </div>
         </div>
 
         <!-- 5. Theme -->
