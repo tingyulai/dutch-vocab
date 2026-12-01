@@ -1,10 +1,19 @@
-// Offline cache: serve app files from cache, refresh them in the background.
-const CACHE = 'dutch-vocab-v32';
+// Offline cache.
+// - App files (page, script, styles, word list): network first, so an update shows up as soon as the
+//   app is opened online; the cached copy is used only when offline.
+// - Pictures: from the cache (fast), refreshed in the background.
+// Every network fetch skips the browser's HTTP cache ("no-cache" = ask the server), so an old copy
+// can't sneak back in for the 10 minutes GitHub Pages lets browsers keep files.
+const CACHE = 'dutch-vocab-v33';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png', './words.csv',
   ...['', 'lavender/', 'blue/'].flatMap(dir => Array.from({ length: 9 }, (_, i) => `./covers/${dir}cover-${i + 1}.jpg`))];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -15,33 +24,33 @@ self.addEventListener('activate', e => {
   );
 });
 
+const fresh = req => fetch(req, { cache: 'no-cache' });
+const save = (req, res) => {
+  if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+  return res;
+};
+
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  // Other sites (the Google Sheet, fonts) go straight to the network; the app keeps its own offline copy.
-  if (new URL(e.request.url).origin !== location.origin) return;
-  // The word list changes when edited: always try the network first, use the cached copy offline.
-  if (new URL(e.request.url).pathname.endsWith('/words.csv')) {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put('./words.csv', copy));
-        }
-        return res;
-      }).catch(() => caches.match('./words.csv'))
-    );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // Other sites (the Google Sheet, Firebase, fonts) go straight to the network.
+  if (url.origin !== location.origin) return;
+
+  if (req.destination === 'image') {
+    e.respondWith(caches.match(req).then(cached => {
+      const network = fresh(req).then(res => save(req, res)).catch(() => cached);
+      return cached || network;
+    }));
     return;
   }
+
+  // Page, script, styles, word list, manifest: network first, cache when offline.
+  // The page itself is stored under "./" so it opens offline whatever the address bar says.
+  const key = req.mode === 'navigate' ? './' : req;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      const network = fetch(e.request).then(res => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, copy));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fresh(req)
+      .then(res => save(key, res))
+      .catch(() => caches.match(key, { ignoreSearch: true }).then(r => r || caches.match('./')))
   );
 });

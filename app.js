@@ -799,9 +799,11 @@
     clearPause();
     story.hidden = true;
     document.body.style.overflow = '';
+    if (reloadWhenStoryCloses) { location.reload(); return; } // a new app version arrived meanwhile
     renderStudy();
     renderWordList();
   }
+  let reloadWhenStoryCloses = false;
 
   function showWord(index, sentence) {
     wi = index;
@@ -1136,7 +1138,7 @@
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
-  const APP_VERSION = '2026.12.01';
+  const APP_VERSION = '2026.12.01-b';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
     'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
@@ -1622,6 +1624,20 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) periodicCheck(); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // When a newer version takes over, reload once so the screen shows it straight away
+    // (not on the very first install, and not in the middle of a story).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      if (story.hidden) { reloading = true; location.reload(); }
+      else reloadWhenStoryCloses = true;
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => {
+        // Look for a new version whenever the app comes back to the front.
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      })
+      .catch(() => {});
   }
 })();
