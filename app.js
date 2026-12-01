@@ -122,8 +122,18 @@
 
   // Each word gets a cover picture from a fixed shuffle: looks random, but stays the same between visits.
   const COVER_COUNT = 9;
+  // Colour themes: each has its own set of 9 cover pictures. Olive is the original green.
+  const PALETTE_KEY = 'dv.palette';
+  const PALETTES = {
+    olive: { name: 'Olive', dir: 'covers/', swatch: ['#6B7F6E', '#A7B8A7', '#F4EFE8'] },
+    lavender: { name: 'Lavender', dir: 'covers/lavender/', swatch: ['#7A6CA8', '#B9AEDB', '#F4F1F8'] },
+    blue: { name: 'Pastel Blue', dir: 'covers/blue/', swatch: ['#5F82A8', '#A9C0D9', '#F1F4F8'] },
+  };
+  let palette = store.get(PALETTE_KEY, 'olive');
+  if (!PALETTES[palette]) palette = 'olive';
+  const coverFor = i => PALETTES[palette].dir + COVERS[i % COVERS.length];
   const COVERS = (() => {
-    const list = Array.from({ length: COVER_COUNT }, (_, i) => `covers/cover-${i + 1}.jpg`);
+    const list = Array.from({ length: COVER_COUNT }, (_, i) => `cover-${i + 1}.jpg`);
     let seed = 7;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = list.length - 1; i > 0; i--) {
@@ -136,7 +146,7 @@
   let WORDS = [];
   function setWords(text) {
     WORDS = parseWords(text || '');
-    WORDS.forEach((w, i) => { w.cover = COVERS[i % COVERS.length]; });
+    WORDS.forEach((w, i) => { w.cover = coverFor(i); });
   }
 
   // The word list comes from the Google Sheet (published as CSV) so words can be added from the phone.
@@ -1070,22 +1080,65 @@
   });
 
   // ---------- Theme ----------
+  // Light / dark: the saved choice, or follow the phone ("Auto"). Palette: Olive (default), Lavender, Pastel Blue.
   const root = document.documentElement;
-  const savedTheme = store.get(THEME_KEY, null);
-  if (savedTheme) root.dataset.theme = savedTheme;
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  function applyAppearance() {
+    const saved = store.get(THEME_KEY, null);
+    root.dataset.theme = saved === 'dark' || saved === 'light' ? saved : (darkQuery.matches ? 'dark' : 'light');
+    root.dataset.palette = palette;
+    // Status bar colour follows the page background.
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.setAttribute('content', bg); m.removeAttribute('media'); });
+    renderThemePage();
+  }
+  darkQuery.addEventListener?.('change', () => { if (!store.get(THEME_KEY, null)) applyAppearance(); });
   $('themeToggle').addEventListener('click', () => {
-    const current = root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    const next = current === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    store.set(THEME_KEY, next);
+    store.set(THEME_KEY, root.dataset.theme === 'dark' ? 'light' : 'dark');
+    applyAppearance();
   });
+
+  function setPalette(p) {
+    if (!PALETTES[p] || p === palette) return;
+    palette = p;
+    store.set(PALETTE_KEY, p);
+    WORDS.forEach((w, i) => { w.cover = coverFor(i); });
+    applyAppearance();
+    renderStudy(); renderWordList();
+  }
+
+  function renderThemePage() {
+    const box = $('paletteList');
+    if (!box) return;
+    box.innerHTML = Object.entries(PALETTES).map(([id, p]) => `
+      <button class="palette${id === palette ? ' on' : ''}" data-palette="${id}" role="radio" aria-checked="${id === palette}">
+        <span class="palette-dots">${p.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+        <img src="${p.dir}cover-3.jpg" alt="" class="palette-cover">
+        <b>${p.name}</b>
+        <svg class="palette-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+      </button>`).join('');
+    const mode = store.get(THEME_KEY, null) || 'auto';
+    document.querySelectorAll('#modeSwitch button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    $('pfSubTheme').textContent = `${PALETTES[palette].name} · ${mode === 'auto' ? 'Auto' : mode === 'dark' ? 'Dark' : 'Light'}`;
+  }
+  $('paletteList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-palette]');
+    if (b) setPalette(b.dataset.palette);
+  });
+  $('modeSwitch').addEventListener('click', e => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    if (b.dataset.mode === 'auto') store.remove(THEME_KEY); else store.set(THEME_KEY, b.dataset.mode);
+    applyAppearance();
+  });
+  applyAppearance();
 
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
   const APP_VERSION = '2026.12.01';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
-    'dv.theme', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
+    'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
   const FLASH_KEY = 'dv.flash'; // a toast to show after a reload
 
@@ -1231,7 +1284,7 @@
     appId: '1:895623715774:web:6294e5e634a08883c4f7ef',
   };
   const FIREBASE_VERSION = '10.12.2';
-  const SYNC_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews', 'dv.wordSort', 'dv.muted', 'dv.theme'];
+  const SYNC_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews', 'dv.wordSort', 'dv.muted', 'dv.theme', 'dv.palette'];
   const SYNC_UID_KEY = 'dv.syncUid', DIRTY_KEY = 'dv.syncDirty', LAST_SYNC_KEY = 'dv.lastSync';
 
   const cloud = {
@@ -1262,7 +1315,9 @@
       // Settings live in variables too.
       wordSort = store.get(SORT_KEY, 'az');
       muted = store.get(MUTE_KEY, false); updateMuteBtn();
-      const th = store.get(THEME_KEY, null); if (th) root.dataset.theme = th;
+      const p = store.get(PALETTE_KEY, 'olive');
+      if (PALETTES[p] && p !== palette) { palette = p; WORDS.forEach((w, i) => { w.cover = coverFor(i); }); }
+      applyAppearance();
       if (story.hidden) { pruneRow(); renderStudy(); renderWordList(); }
       renderProfile();
     },

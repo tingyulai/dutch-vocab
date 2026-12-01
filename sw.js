@@ -1,7 +1,7 @@
 // Offline cache: serve app files from cache, refresh them in the background.
-const CACHE = 'dutch-vocab-v31';
+const CACHE = 'dutch-vocab-v32';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png', './words.csv',
-  ...Array.from({ length: 9 }, (_, i) => `./covers/cover-${i + 1}.jpg`)];
+  ...['', 'lavender/', 'blue/'].flatMap(dir => Array.from({ length: 9 }, (_, i) => `./covers/${dir}cover-${i + 1}.jpg`))];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

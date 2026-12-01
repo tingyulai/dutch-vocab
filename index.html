@@ -87,7 +87,7 @@
             </button>
             <button class="pf-row" data-page="theme">
               <span class="pf-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></span>
-              <span class="pf-text"><b>Theme</b><small>Coming soon</small></span>
+              <span class="pf-text"><b>Theme</b><small id="pfSubTheme"></small></span>
               <svg class="pf-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
             </button>
           </div>
@@ -228,7 +228,17 @@ Output format:
         <div class="pf-page" id="pf-theme" hidden>
           <button class="pf-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Profile</button>
           <h2 class="pf-title">Theme</h2>
-          <div class="card profile-card"><p class="profile-sub pf-soon">More colour themes are coming soon. For now, use the sun / moon button at the top to switch light and dark.</p></div>
+          <div class="card profile-card">
+            <h3 class="pf-h3">Colour</h3>
+            <div class="palette-list" id="paletteList" role="radiogroup" aria-label="Colour theme"></div>
+            <h3 class="pf-h3">Light or dark</h3>
+            <div class="wl-sort mode-switch" id="modeSwitch" role="radiogroup" aria-label="Light or dark">
+              <button role="radio" data-mode="auto">Auto</button>
+              <button role="radio" data-mode="light">Light</button>
+              <button role="radio" data-mode="dark">Dark</button>
+            </div>
+            <p class="profile-sub pf-note">Auto follows your phone’s setting. The sun / moon button at the top switches too.</p>
+          </div>
         </div>
       </section>
     </main>
