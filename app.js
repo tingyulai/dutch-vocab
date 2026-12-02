@@ -1138,7 +1138,7 @@
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
-  const APP_VERSION = '2026.12.02-c';
+  const APP_VERSION = '2026.12.02-d';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
     'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
@@ -1501,9 +1501,6 @@
       }[cloud.status] || '';
       $('syncLine').className = `sync-line ${cloud.status}`;
     }
-    $('recordsSub').textContent = u
-      ? 'Ratings, Study words and history are saved on this phone and in your account. A backup file is an extra copy you can always go back to.'
-      : 'Ratings, Study words and history are saved on this phone only. Sign in or keep a backup so they can’t get lost.';
     $('pfSubAccount').textContent = u ? (u.email || 'Signed in') : 'Not signed in';
     $('deleteCard').hidden = !u;
     // Google accounts confirm with Google instead of a password.
