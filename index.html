@@ -158,26 +158,10 @@
           <h2 class="pf-title">Word list</h2>
           <div class="card profile-card">
             <p class="profile-sub" id="sheetSource"></p>
-            <form id="sheetForm" class="sheet-row" novalidate>
-              <input type="url" id="sheetInput" placeholder="Paste your sheet’s CSV link" autocapitalize="off" spellcheck="false" aria-label="Published CSV link">
-              <button type="submit" class="sheet-go" id="sheetSave" aria-label="Use this list" title="Use this list">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
-              </button>
+            <form id="sheetForm" class="auth-form" novalidate>
+              <input type="url" id="sheetInput" placeholder="Paste your sheet’s CSV link" autocapitalize="off" spellcheck="false">
+              <button type="submit" class="btn btn-primary" id="sheetSave">Use this list</button>
             </form>
-            <a class="btn btn-primary open-sheet" id="openSheet" href="https://sheets.new" target="_blank" rel="noopener">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/></svg>
-              <span id="openSheetLabel">Open Google Sheets</span>
-            </a>
-            <div class="edit-link" id="editLinkBox" hidden>
-              <p class="profile-sub">To open your sheet from here, paste its normal link once — in Google Sheets tap <b>Share → Copy link</b>, or copy the address bar.</p>
-              <form id="editForm" class="sheet-row" novalidate>
-                <input type="url" id="editInput" placeholder="https://docs.google.com/spreadsheets/d/…" autocapitalize="off" spellcheck="false" aria-label="Sheet link for editing">
-                <button type="submit" class="sheet-go" aria-label="Save sheet link" title="Save">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
-                </button>
-              </form>
-            </div>
-            <button type="button" class="link-btn" id="changeEditLink" hidden>Change the sheet that opens</button>
             <details class="howto">
               <summary>How do I get this link?</summary>
               <p>This app is free but still under development, so it can’t write example sentences by itself. Use ChatGPT (or another AI chatbot) together with Google Sheets to build your word list.</p>

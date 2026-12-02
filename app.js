@@ -1138,9 +1138,9 @@
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
-  const APP_VERSION = '2026.12.02-b';
+  const APP_VERSION = '2026.12.02-c';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
-    'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded', 'dv.sheetEdit'];
+    'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
   const FLASH_KEY = 'dv.flash'; // a toast to show after a reload
 
@@ -1200,7 +1200,6 @@
       ? `Reading ${WORDS.length} words from your Google Sheet.`
       : `Showing ${WORDS.length} sample words. Link your own Google Sheet to use your words.`;
     if (document.activeElement !== $('sheetInput')) $('sheetInput').value = SHEET_CSV_URL;
-    renderSheetLinks();
     renderAccount();
   }
 
@@ -1274,44 +1273,6 @@
     btn.disabled = false;
   });
 
-  // "Open Google Sheets": the published CSV link can't be turned back into the sheet's own address,
-  // so the sheet's normal link is asked for once and remembered (it also syncs with the account).
-  // A normal link to the sheet opens the Google Sheets app on a phone that has it.
-  const EDIT_KEY = 'dv.sheetEdit';
-  const sheetId = url => (/docs\.google\.com\/spreadsheets\/d\/(?!e\/)([\w-]{20,})/.exec(url || '') || [])[1];
-  function renderSheetLinks() {
-    const edit = store.get(EDIT_KEY, '');
-    const a = $('openSheet');
-    if (!SHEET_CSV_URL && !edit) { a.href = 'https://sheets.new'; $('openSheetLabel').textContent = 'Create a Google Sheet'; }
-    else { a.href = edit || '#'; $('openSheetLabel').textContent = 'Open Google Sheets'; }
-    $('changeEditLink').hidden = !edit;
-  }
-  $('openSheet').addEventListener('click', e => {
-    if (SHEET_CSV_URL && !store.get(EDIT_KEY, '')) {
-      e.preventDefault();
-      $('editLinkBox').hidden = false;
-      $('editInput').focus();
-    }
-  });
-  $('changeEditLink').addEventListener('click', () => {
-    $('editLinkBox').hidden = false;
-    $('editInput').value = store.get(EDIT_KEY, '');
-    $('editInput').focus();
-  });
-  $('editForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const raw = $('editInput').value.trim();
-    const id = sheetId(raw);
-    if (!id) {
-      showToast(/\/d\/e\//.test(raw) ? 'That’s the published link — use the sheet’s normal link (Share → Copy link)' : 'That doesn’t look like a Google Sheets link');
-      return;
-    }
-    store.set(EDIT_KEY, `https://docs.google.com/spreadsheets/d/${id}/edit`);
-    $('editLinkBox').hidden = true;
-    renderSheetLinks();
-    showToast('Saved — “Open Google Sheets” now opens your sheet');
-  });
-
   // ---------- Accounts & cloud sync (Firebase) ----------
   // localStorage stays the working copy (fast, works offline). When signed in, changes to the learning
   // records are pushed to Firestore (users/{uid}) a moment later, and newer cloud data is pulled when the
@@ -1325,7 +1286,7 @@
     appId: '1:895623715774:web:6294e5e634a08883c4f7ef',
   };
   const FIREBASE_VERSION = '10.12.2';
-  const SYNC_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews', 'dv.wordSort', 'dv.muted', 'dv.theme', 'dv.palette', 'dv.sheetEdit'];
+  const SYNC_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews', 'dv.wordSort', 'dv.muted', 'dv.theme', 'dv.palette'];
   const SYNC_UID_KEY = 'dv.syncUid', DIRTY_KEY = 'dv.syncDirty', LAST_SYNC_KEY = 'dv.lastSync';
 
   const cloud = {
