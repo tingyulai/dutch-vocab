@@ -565,7 +565,31 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
   font: inherit; font-size: 16px; /* 16px stops iPhone from zooming in */
 }
-.auth-form input:focus { outline: 2px solid var(--moss); outline-offset: 0; }
+.auth-form input:focus, .sheet-row input:focus { outline: 2px solid var(--moss); outline-offset: 0; }
+
+/* Word list: link field with an icon button, then "Open Google Sheets" */
+.sheet-row { display: flex; gap: 8px; }
+.sheet-row input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  font: inherit; font-size: 16px;
+}
+.sheet-go {
+  flex: none; width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink);
+}
+.sheet-go svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.sheet-go:disabled { opacity: .6; }
+.open-sheet {
+  margin-top: 10px; width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  text-decoration: none;
+}
+.open-sheet svg { width: 18px; height: 18px; }
+.edit-link { margin-top: 12px; }
+.edit-link .profile-sub { margin-bottom: 8px; }
+#changeEditLink { margin-top: 8px; }
 .link-btn { align-self: flex-start; font-size: 13px; color: var(--accent); padding: 2px 0; }
 .or { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--muted); font-size: 12px; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
