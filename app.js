@@ -1138,7 +1138,7 @@
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
-  const APP_VERSION = '2026.12.02-d';
+  const APP_VERSION = '2026.12.05';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
     'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
@@ -1272,6 +1272,25 @@
     await useSheet($('sheetInput').value);
     btn.disabled = false;
   });
+
+  // Tapping the link box selects the whole link, so one paste replaces it. On iPhone the tap's
+  // release would move the cursor and undo the selection, so the first release after focusing keeps it.
+  // A second tap places the cursor as usual.
+  (() => {
+    const input = $('sheetInput');
+    let justFocused = false;
+    const selectAll = () => {
+      try { input.setSelectionRange(0, input.value.length); } catch { input.select(); }
+    };
+    input.addEventListener('focus', () => { justFocused = true; selectAll(); setTimeout(selectAll, 0); });
+    input.addEventListener('pointerup', e => {
+      if (!justFocused) return;
+      justFocused = false;
+      e.preventDefault();
+      selectAll();
+    });
+    input.addEventListener('blur', () => { justFocused = false; });
+  })();
 
   // ---------- Accounts & cloud sync (Firebase) ----------
   // localStorage stays the working copy (fast, works offline). When signed in, changes to the learning
