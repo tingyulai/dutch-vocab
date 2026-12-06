@@ -591,6 +591,35 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   user-select: text; -webkit-user-select: text;
 }
 .copy-btn { height: 36px; font-size: 14px; }
+
+/* Word list how-to: three step cards below the link card */
+.guide { margin-top: 28px; }
+.guide-title { font-size: 18px; font-weight: 600; margin: 0 2px 6px; }
+.guide-intro { font-size: 15px; line-height: 1.55; color: var(--muted); margin: 0 2px 14px; }
+.guide-step { padding: 16px 16px 14px; }
+.guide-step + .guide-step { margin-top: 12px; }
+.step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.step-num {
+  width: 26px; height: 26px; border-radius: 50%; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink);
+  font-size: 14px; font-weight: 600;
+}
+.step-logo {
+  width: 34px; height: 34px; border-radius: 10px; flex: none;
+  display: grid; place-items: center; background: var(--surface-2);
+}
+.step-logo svg { width: 22px; height: 22px; }
+.step-head h4 { font-size: 16px; font-weight: 600; margin: 0; }
+.step-list { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.55; color: var(--text); }
+.step-list li + li { margin-top: 8px; }
+.step-list li::marker { color: var(--muted); }
+.step-list a { color: var(--accent); }
+.step-list code { font-size: 13px; overflow-wrap: anywhere; }
+.step-hint { display: block; margin-top: 4px; font-size: 13.5px; color: var(--muted); }
+.inline-icon { display: inline-grid; vertical-align: -3px; }
+.inline-icon svg { width: 16px; height: 16px; }
+.guide .prompt { font-size: 13px; }
 .voice-card ul { margin: 8px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .voice-card li + li { margin-top: 6px; }
 .voice-now { font-size: 14px; margin: 0 0 12px; overflow-wrap: anywhere; }

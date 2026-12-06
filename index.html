@@ -162,25 +162,35 @@
               <input type="url" id="sheetInput" placeholder="Paste your sheet’s CSV link" autocapitalize="off" spellcheck="false">
               <button type="submit" class="btn btn-primary" id="sheetSave">Use this list</button>
             </form>
-            <details class="howto">
-              <summary>How do I get this link?</summary>
-              <p>This app is free but still under development, so it can’t write example sentences by itself. Use ChatGPT (or another AI chatbot) together with Google Sheets to build your word list.</p>
+          </div>
 
-              <h4>1. Google Sheets</h4>
-              <ol>
+          <!-- How to make a word list: three steps, below the card -->
+          <section class="guide" aria-labelledby="guideTitle">
+            <h3 class="guide-title" id="guideTitle">How to make your word list</h3>
+            <p class="guide-intro">This app is free but still under development, so it can’t write example sentences by itself. Use ChatGPT (or another AI chatbot) together with Google Sheets to build your word list.</p>
+
+            <div class="card guide-step">
+              <div class="step-head">
+                <span class="step-num">1</span>
+                <span class="step-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V7.5z" fill="#1FA463" stroke="none"/><path d="M14.5 2v5.5H20z" fill="#0D8348" stroke="none"/><rect x="7.5" y="10.5" width="9" height="7.5" rx=".6" fill="#fff" stroke="none"/><path d="M7.5 13h9M7.5 15.5h9M11 10.5v7.5" stroke="#1FA463" stroke-width="1.1"/></svg></span>
+                <h4>Create a Google Sheet</h4>
+              </div>
+              <ol class="step-list">
                 <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and create a new spreadsheet with your Google account.</li>
-                <li>Go to <b>File → Share → Publish to web</b>:
-                  <ol type="a">
-                    <li>Select <b>Comma-separated values (.csv)</b>.</li>
-                    <li>Click <b>Publish</b>, then <b>OK</b> to confirm.</li>
-                  </ol>
-                </li>
-                <li>Copy the link it gives you (it starts with <code>https://docs.google.com/spreadsheets/d/e/…</code> and ends with <code>output=csv</code>) and paste it into the box above.</li>
+                <li>Go to <b>File → Share → Publish to web</b>, select <b>Comma-separated values (.csv)</b>, then tap <b>Publish</b> and <b>OK</b>.</li>
+                <li>Copy the link it gives you and paste it into the box above, then tap <b>Use this list</b>.
+                  <span class="step-hint">It starts with <code>https://docs.google.com/spreadsheets/d/e/…</code> and ends with <code>output=csv</code>.</span></li>
               </ol>
+            </div>
 
-              <h4>2. ChatGPT or another AI chatbot</h4>
-              <ol>
-                <li>Paste these instructions into the chatbot:
+            <div class="card guide-step">
+              <div class="step-head">
+                <span class="step-num">2</span>
+                <span class="step-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5 0 9 3.4 9 7.6s-4 7.6-9 7.6c-.9 0-1.8-.1-2.6-.3L5 20l.9-3.6C4.1 15 3 12.9 3 10.6 3 6.4 7 3 12 3z" fill="#10A37F" stroke="none"/><path d="M12 6.6l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" fill="#fff" stroke="none"/></svg></span>
+                <h4>Make sentences with ChatGPT</h4>
+              </div>
+              <ol class="step-list">
+                <li>Copy these instructions and paste them into ChatGPT or another AI chatbot:
                   <pre class="prompt" id="aiPrompt">I will give you many Dutch words. Please generate three example sentences for each word, along with their English translations.
 - Keep the sentences at B1 level or below whenever possible.
 - If the word is a verb, try to show different ways of using it with fixed prepositions across the three example sentences.
@@ -199,11 +209,21 @@ Output format:
                 </li>
                 <li>Then type the Dutch words you want to add, and copy the table the chatbot gives back.</li>
               </ol>
+            </div>
 
-              <h4>3. Update Google Sheets</h4>
-              <p>Paste the table into your Google Sheet, below the words you already have. Google updates the published version within about 5 minutes. To check sooner, tap the refresh button at the top right of the Word list page.</p>
-            </details>
-          </div>
+            <div class="card guide-step">
+              <div class="step-head">
+                <span class="step-num">3</span>
+                <span class="step-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V7.5z" fill="#1FA463" stroke="none"/><path d="M14.5 2v5.5H20z" fill="#0D8348" stroke="none"/><rect x="7.5" y="10.5" width="9" height="7.5" rx=".6" fill="#fff" stroke="none"/><path d="M7.5 13h9M7.5 15.5h9M11 10.5v7.5" stroke="#1FA463" stroke-width="1.1"/></svg></span>
+                <h4>Paste into your sheet</h4>
+              </div>
+              <ol class="step-list">
+                <li>Paste the table into your Google Sheet, below the words you already have.</li>
+                <li>Google updates the published version within about 5 minutes.
+                  <span class="step-hint">To check sooner, tap <span class="inline-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg></span> at the top right of the Word list page.</span></li>
+              </ol>
+            </div>
+          </section>
         </div>
 
         <!-- 4. Voice -->
