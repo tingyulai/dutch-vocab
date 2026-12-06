@@ -621,7 +621,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .step-hint { display: block; margin-top: 4px; font-size: 13.5px; color: var(--muted); }
 .inline-icon { display: inline-grid; vertical-align: -3px; }
 .inline-icon svg { width: 16px; height: 16px; }
-.guide .prompt { font-size: 13px; }
+.guide .prompt { font-size: 13px; max-height: 110px; }
 .voice-card ul { margin: 8px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .voice-card li + li { margin-top: 6px; }
 .voice-now { font-size: 14px; margin: 0 0 12px; overflow-wrap: anywhere; }
