@@ -4,7 +4,7 @@
 // - Pictures: from the cache (fast), refreshed in the background.
 // Every network fetch skips the browser's HTTP cache ("no-cache" = ask the server), so an old copy
 // can't sneak back in for the 10 minutes GitHub Pages lets browsers keep files.
-const CACHE = 'dutch-vocab-v40';
+const CACHE = 'dutch-vocab-v41';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png', './words.csv',
   ...['', 'lavender/', 'blue/'].flatMap(dir => Array.from({ length: 9 }, (_, i) => `./covers/${dir}cover-${i + 1}.jpg`))];
 
