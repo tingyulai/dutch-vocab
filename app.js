@@ -1138,7 +1138,7 @@
   // ---------- Backup & restore (Profile tab) ----------
   // Everything that is the user's own learning record (the word list itself comes from the sheet).
   // The same shape will be the cloud document once accounts exist.
-  const APP_VERSION = '2026.12.06-d';
+  const APP_VERSION = '2026.12.07-a';
   const STATE_KEYS = ['dv.ratings', 'dv.row', 'dv.readAt', 'dv.studyLog', 'dv.reviews',
     'dv.theme', 'dv.palette', 'dv.muted', 'dv.wordSort', 'dv.seeded'];
   const BACKUP_KEY = 'dv.lastBackup';
